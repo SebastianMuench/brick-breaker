@@ -5,6 +5,7 @@ use crate::game::{Game, GameTextures};
 mod draw;
 mod entities;
 mod game;
+mod menu;
 mod state;
 mod system;
 

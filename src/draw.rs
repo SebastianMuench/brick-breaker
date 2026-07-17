@@ -1,6 +1,6 @@
 use macroquad::{
     camera::{Camera2D, set_camera},
-    color::{Color, WHITE},
+    color::{Color, WHITE, YELLOW},
     math::{Rect as TextureRect, Vec2, vec2},
     shapes::draw_rectangle,
     text::{draw_text, measure_text},
@@ -16,6 +16,7 @@ use crate::{
         CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, FallingPowerUp, PowerUp,
     },
     game::Game,
+    menu::MenuOption,
 };
 
 const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
@@ -48,8 +49,65 @@ pub fn draw_pause() {
     draw_centered_text("Game Paused! Press P to Resume", 32, WHITE);
 }
 
-pub fn draw_start() {
-    draw_centered_text("Press Space to Start", 32, WHITE);
+pub fn draw_menu(selected_option: MenuOption) {
+    const TITLE_FONT_SIZE: u16 = 64;
+    const OPTION_FONT_SIZE: u16 = 32;
+    const OPTION_SPACING: f32 = 48.0;
+
+    let title = "SEP PONG";
+    let title_dimensions = measure_text(title, None, TITLE_FONT_SIZE, 1.0);
+
+    draw_text(
+        title,
+        (screen_width() - title_dimensions.width) / 2.0,
+        screen_height() * 0.3,
+        TITLE_FONT_SIZE as f32,
+        WHITE,
+    );
+
+    let options = [
+        (MenuOption::Play, "Play"),
+        (MenuOption::Settings, "Settings"),
+        (MenuOption::ItemOverview, "Item Overview"),
+        (MenuOption::Exit, "Exit"),
+    ];
+
+    let start_y = screen_height() * 0.45;
+
+    for (index, (option, label)) in options.iter().enumerate() {
+        let dimensions = measure_text(label, None, OPTION_FONT_SIZE, 1.0);
+        let x = (screen_width() - dimensions.width) / 2.0;
+        let y = start_y + index as f32 * OPTION_SPACING;
+        let is_selected = *option == selected_option;
+
+        draw_text(
+            label,
+            x,
+            y,
+            OPTION_FONT_SIZE as f32,
+            if is_selected { YELLOW } else { WHITE },
+        );
+
+        if is_selected {
+            draw_text(
+                ">",
+                x - OPTION_FONT_SIZE as f32,
+                y,
+                OPTION_FONT_SIZE as f32,
+                YELLOW,
+            );
+        }
+    }
+
+    let hint = "Arrow keys to select, Enter to confirm";
+    let hint_dimensions = measure_text(hint, None, 20, 1.0);
+    draw_text(
+        hint,
+        (screen_width() - hint_dimensions.width) / 2.0,
+        screen_height() * 0.85,
+        20.0,
+        WHITE,
+    );
 }
 
 pub fn draw_game(game: &Game) {

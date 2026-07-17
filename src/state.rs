@@ -1,6 +1,6 @@
 #[derive(Copy, Clone)]
 pub enum GameState {
-    StartScreen,
+    Menu,
     Playing,
     Pause,
     GameOver,

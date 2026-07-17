@@ -1,8 +1,9 @@
 use crate::{
     BLOCKS_H, BLOCKS_W, PADDLE_MOVE_DELTA, SPEED_MULTIPLYER,
-    draw::{draw_game, draw_game_over, draw_game_won, draw_pause, draw_start, set_game_camera},
+    draw::{draw_game, draw_game_over, draw_game_won, draw_menu, draw_pause, set_game_camera},
     entities::{Ball, Block, FallingPowerUp, Paddle},
-    state::GameState::{self, StartScreen},
+    menu::MenuOption,
+    state::GameState::{self, Menu},
     system::*,
 };
 
@@ -125,6 +126,7 @@ pub struct Game {
     pub entities: GameEntities,
     pub textures: GameTextures,
     pub state: GameState,
+    pub selected_menu_option: MenuOption,
     pub timers: GameTimers,
 }
 
@@ -133,7 +135,8 @@ impl Game {
         Game {
             entities: GameEntities::new(),
             textures,
-            state: StartScreen,
+            state: Menu,
+            selected_menu_option: MenuOption::Play,
             timers: GameTimers::new(),
         }
     }
@@ -150,9 +153,27 @@ impl Game {
         toggle_game(self);
 
         match self.state {
-            GameState::StartScreen => {
-                if is_key_pressed(KeyCode::Space) {
-                    self.state = GameState::Playing;
+            GameState::Menu => {
+                if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+                    match self.selected_menu_option {
+                        MenuOption::Play => {
+                            self.state = GameState::Playing;
+                        }
+                        // TODO: Implement settings and item overview
+                        MenuOption::Settings => {}
+                        MenuOption::ItemOverview => {}
+                        MenuOption::Exit => {
+                            std::process::exit(0);
+                        }
+                    }
+                }
+
+                if is_key_pressed(KeyCode::Down) {
+                    self.selected_menu_option = self.selected_menu_option.next();
+                }
+
+                if is_key_pressed(KeyCode::Up) {
+                    self.selected_menu_option = self.selected_menu_option.previous();
                 }
             }
             GameState::Playing => self.update_playing(),
@@ -176,10 +197,9 @@ impl Game {
 
     pub fn draw(&self) {
         match self.state {
-            GameState::StartScreen => {
-                self.draw_playing();
+            GameState::Menu => {
                 set_default_camera();
-                draw_start();
+                draw_menu(self.selected_menu_option);
             }
             GameState::Playing => self.draw_playing(),
             GameState::Pause => {
