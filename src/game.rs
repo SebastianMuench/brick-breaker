@@ -9,7 +9,7 @@ use crate::{
 use macroquad::{
     camera::set_default_camera,
     input::{KeyCode, is_key_down, is_key_pressed},
-    texture::Texture2D,
+    texture::{Texture2D, load_texture},
     time::get_time,
 };
 
@@ -60,6 +60,43 @@ pub struct GameTextures {
     pub sticky_paddle_power_up: Texture2D,
     pub grill_power_up: Texture2D,
     pub charcoal_block_sheet: Texture2D,
+}
+
+impl GameTextures {
+    pub async fn load() -> Self {
+        Self {
+            paddle: load_texture("assets/yachter.png").await.unwrap(),
+            block: load_texture("assets/block.png").await.unwrap(),
+            ball: load_texture("assets/bottle-cap.png").await.unwrap(),
+            extra_ball_power_up: load_texture("assets/holy-energy.png").await.unwrap(),
+            paddle_expand_power_up: load_texture("assets/monster.png").await.unwrap(),
+            rainbow_mode_power_up: load_texture("assets/magic-mushroom-power-up.png")
+                .await
+                .unwrap(),
+            fire_ball_power_up: load_texture("assets/fireball-power-up.png").await.unwrap(),
+            fire_ball_effects: vec![
+                load_texture("assets/fireball-beercap-0.png").await.unwrap(),
+                load_texture("assets/fireball-beercap-1.png").await.unwrap(),
+                load_texture("assets/fireball-beercap-2.png").await.unwrap(),
+                load_texture("assets/fireball-beercap-3.png").await.unwrap(),
+                load_texture("assets/fireball-beercap-4.png").await.unwrap(),
+            ],
+            beer_fountain_sheet: load_texture("assets/beer-fountain-sheet.png")
+                .await
+                .unwrap(),
+            beer_fountain_splash: load_texture("assets/beer-funnel-power-up.png")
+                .await
+                .unwrap(),
+            upright_beer_bottle: load_texture("assets/yachter-upright.png").await.unwrap(),
+            sticky_paddle_power_up: load_texture("assets/camel-balls-power-up.png")
+                .await
+                .unwrap(),
+            grill_power_up: load_texture("assets/grill-power-up.png").await.unwrap(),
+            charcoal_block_sheet: load_texture("assets/charcoal-block-sheet.png")
+                .await
+                .unwrap(),
+        }
+    }
 }
 
 #[derive(Clone)]
