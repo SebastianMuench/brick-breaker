@@ -21,5 +21,8 @@ references of my friend group.
 - [ ] multi-hit bricks
 - [ ] add a menu
 - [ ] more power ups
-  - [ ] bell
-  - [ ] fliesentisch (wichtig)
+  - [ ] bell (sound wave type effect)
+  - [ ] fliesentisch (wichtig! not sure what this should do yet)
+  - [ ] beamer
+  - [ ] pool
+  - [ ] partybox 300
