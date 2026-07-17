@@ -65,23 +65,16 @@ pub fn draw_menu(selected_option: MenuOption) {
         WHITE,
     );
 
-    let options = [
-        (MenuOption::Play, "Play"),
-        (MenuOption::Settings, "Settings"),
-        (MenuOption::ItemOverview, "Item Overview"),
-        (MenuOption::Exit, "Exit"),
-    ];
-
     let start_y = screen_height() * 0.45;
 
-    for (index, (option, label)) in options.iter().enumerate() {
-        let dimensions = measure_text(label, None, OPTION_FONT_SIZE, 1.0);
+    for (index, option) in MenuOption::ALL.iter().enumerate() {
+        let dimensions = measure_text(option.label(), None, OPTION_FONT_SIZE, 1.0);
         let x = (screen_width() - dimensions.width) / 2.0;
         let y = start_y + index as f32 * OPTION_SPACING;
         let is_selected = *option == selected_option;
 
         draw_text(
-            label,
+            option.label(),
             x,
             y,
             OPTION_FONT_SIZE as f32,
