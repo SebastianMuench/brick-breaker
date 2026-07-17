@@ -2,7 +2,7 @@ use macroquad::{
     camera::{Camera2D, set_camera},
     color::{Color, WHITE, YELLOW},
     math::{Rect as TextureRect, Vec2, vec2},
-    shapes::draw_rectangle,
+    shapes::{draw_rectangle, draw_rectangle_lines},
     text::{draw_text, measure_text},
     texture::{DrawTextureParams, draw_texture_ex},
     time::get_time,
@@ -13,10 +13,10 @@ use crate::{
     BLOCKS_H, BLOCKS_W, WORLD_H, WORLD_W,
     entities::{
         BEER_FOUNTAIN_FRAME_COUNT, BEER_FOUNTAIN_FRAME_TIME, BallEffect,
-        CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, FallingPowerUp, PowerUp,
+        CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, FallingPowerUp,
     },
-    game::Game,
-    menu::MenuOption,
+    game::{Game, GameTextures},
+    menu::{GALLERY_COLUMNS, GalleryState, ItemInfo, MenuOption, POWER_UP_CATALOG},
 };
 
 const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
@@ -99,6 +99,188 @@ pub fn draw_menu(selected_option: MenuOption) {
         (screen_width() - hint_dimensions.width) / 2.0,
         screen_height() * 0.85,
         20.0,
+        WHITE,
+    );
+}
+
+const GALLERY_TITLE_FONT_SIZE: u16 = 42;
+const GALLERY_ITEM_FONT_SIZE: u16 = 20;
+const DESCRIPTION_TITLE_SIZE: u16 = 26;
+const DESCRIPTION_FONT_SIZE: u16 = 18;
+const GALLERY_HINT_FONT_SIZE: u16 = 18;
+
+struct GalleryLayout {
+    screen_width: f32,
+    screen_height: f32,
+    grid_top: f32,
+    grid_left: f32,
+    row_height: f32,
+    card_width: f32,
+    card_gap: f32,
+    panel_x: f32,
+    panel_y: f32,
+    panel_width: f32,
+    panel_height: f32,
+}
+
+impl GalleryLayout {
+    fn new(screen_width: f32, screen_height: f32) -> Self {
+        let grid_top = screen_height * 0.13;
+        let grid_bottom = screen_height * 0.65;
+        let rows = POWER_UP_CATALOG.len().div_ceil(GALLERY_COLUMNS);
+        let row_height = (grid_bottom - grid_top) / rows as f32;
+        let card_width = (screen_width * 0.78) / GALLERY_COLUMNS as f32;
+        let card_gap = screen_width * 0.025;
+        let grid_width = card_width * GALLERY_COLUMNS as f32
+            + card_gap * (GALLERY_COLUMNS.saturating_sub(1)) as f32;
+
+        Self {
+            screen_width,
+            screen_height,
+            grid_top,
+            grid_left: (screen_width - grid_width) / 2.0,
+            row_height,
+            card_width,
+            card_gap,
+            panel_x: screen_width * 0.08,
+            panel_y: screen_height * 0.68,
+            panel_width: screen_width * 0.84,
+            panel_height: screen_height * 0.19,
+        }
+    }
+}
+
+pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures) {
+    let layout = GalleryLayout::new(screen_width(), screen_height());
+
+    draw_gallery_title(&layout);
+
+    for (index, item) in POWER_UP_CATALOG.iter().enumerate() {
+        draw_gallery_card(
+            &layout,
+            index,
+            item,
+            index == gallery.selected_index(),
+            textures,
+        );
+    }
+
+    draw_item_description(&layout, gallery.selected_item());
+    draw_gallery_hint(&layout);
+}
+
+fn draw_gallery_title(layout: &GalleryLayout) {
+    let title = "ITEM OVERVIEW";
+    let dimensions = measure_text(title, None, GALLERY_TITLE_FONT_SIZE, 1.0);
+
+    draw_text(
+        title,
+        (layout.screen_width - dimensions.width) / 2.0,
+        layout.screen_height * 0.09,
+        GALLERY_TITLE_FONT_SIZE as f32,
+        WHITE,
+    );
+}
+
+fn draw_gallery_card(
+    layout: &GalleryLayout,
+    index: usize,
+    item: &ItemInfo,
+    selected: bool,
+    textures: &GameTextures,
+) {
+    let column = index % GALLERY_COLUMNS;
+    let row = index / GALLERY_COLUMNS;
+    let x = layout.grid_left + column as f32 * (layout.card_width + layout.card_gap);
+    let y = layout.grid_top + row as f32 * layout.row_height;
+    let height = layout.row_height * 0.88;
+    let card_color = if selected {
+        Color::new(0.24, 0.20, 0.08, 1.0)
+    } else {
+        Color::new(0.10, 0.10, 0.12, 1.0)
+    };
+
+    draw_rectangle(x, y, layout.card_width, height, card_color);
+    draw_rectangle_lines(
+        x,
+        y,
+        layout.card_width,
+        height,
+        if selected { 4.0 } else { 2.0 },
+        if selected {
+            YELLOW
+        } else {
+            Color::new(0.35, 0.35, 0.38, 1.0)
+        },
+    );
+
+    let label_dimensions = measure_text(item.name, None, GALLERY_ITEM_FONT_SIZE, 1.0);
+    let icon_size = (height * 0.58).min(layout.card_width * 0.52);
+    let icon_x = x + (layout.card_width - icon_size) / 2.0;
+
+    draw_texture_ex(
+        textures.power_up(item.power_up),
+        icon_x,
+        y + height * 0.08,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(Vec2::new(icon_size, icon_size)),
+            ..Default::default()
+        },
+    );
+    draw_text(
+        item.name,
+        x + (layout.card_width - label_dimensions.width) / 2.0,
+        y + height - height * 0.08,
+        GALLERY_ITEM_FONT_SIZE as f32,
+        if selected { YELLOW } else { WHITE },
+    );
+}
+
+fn draw_item_description(layout: &GalleryLayout, item: &ItemInfo) {
+    let name_dimensions = measure_text(item.name, None, DESCRIPTION_TITLE_SIZE, 1.0);
+    let description_dimensions = measure_text(item.description, None, DESCRIPTION_FONT_SIZE, 1.0);
+
+    draw_rectangle(
+        layout.panel_x,
+        layout.panel_y,
+        layout.panel_width,
+        layout.panel_height,
+        Color::new(0.08, 0.08, 0.10, 1.0),
+    );
+    draw_rectangle_lines(
+        layout.panel_x,
+        layout.panel_y,
+        layout.panel_width,
+        layout.panel_height,
+        2.0,
+        YELLOW,
+    );
+    draw_text(
+        item.name,
+        (layout.screen_width - name_dimensions.width) / 2.0,
+        layout.panel_y + layout.panel_height * 0.38,
+        DESCRIPTION_TITLE_SIZE as f32,
+        YELLOW,
+    );
+    draw_text(
+        item.description,
+        (layout.screen_width - description_dimensions.width) / 2.0,
+        layout.panel_y + layout.panel_height * 0.72,
+        DESCRIPTION_FONT_SIZE as f32,
+        WHITE,
+    );
+}
+
+fn draw_gallery_hint(layout: &GalleryLayout) {
+    let hint = "Arrow keys to browse    Esc to go back";
+    let dimensions = measure_text(hint, None, GALLERY_HINT_FONT_SIZE, 1.0);
+
+    draw_text(
+        hint,
+        (layout.screen_width - dimensions.width) / 2.0,
+        layout.screen_height * 0.95,
+        GALLERY_HINT_FONT_SIZE as f32,
         WHITE,
     );
 }
@@ -211,15 +393,7 @@ fn draw_player(game: &Game, color: Color) {
 }
 
 fn draw_power_up(game: &Game, power_up: &FallingPowerUp, color: Color) {
-    let texture = match power_up.power_up {
-        PowerUp::ExtraBall => &game.textures.extra_ball_power_up,
-        PowerUp::PaddleExpand => &game.textures.paddle_expand_power_up,
-        PowerUp::RainbowMode => &game.textures.rainbow_mode_power_up,
-        PowerUp::FireBall => &game.textures.fire_ball_power_up,
-        PowerUp::BeerFountain => &game.textures.beer_fountain_splash,
-        PowerUp::StickyPaddle => &game.textures.sticky_paddle_power_up,
-        PowerUp::Grill => &game.textures.grill_power_up,
-    };
+    let texture = game.textures.power_up(power_up.power_up);
 
     draw_texture_ex(
         texture,

@@ -1,8 +1,11 @@
 use crate::{
     BLOCKS_H, BLOCKS_W, PADDLE_MOVE_DELTA, SPEED_MULTIPLYER,
-    draw::{draw_game, draw_game_over, draw_game_won, draw_menu, draw_pause, set_game_camera},
-    entities::{Ball, Block, FallingPowerUp, Paddle},
-    menu::MenuOption,
+    draw::{
+        draw_game, draw_game_over, draw_game_won, draw_item_overview, draw_menu, draw_pause,
+        set_game_camera,
+    },
+    entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
+    menu::{MenuOption, UiState},
     state::GameState::{self, Menu},
     system::*,
 };
@@ -98,6 +101,18 @@ impl GameTextures {
                 .unwrap(),
         }
     }
+
+    pub fn power_up(&self, power_up: PowerUp) -> &Texture2D {
+        match power_up {
+            PowerUp::ExtraBall => &self.extra_ball_power_up,
+            PowerUp::PaddleExpand => &self.paddle_expand_power_up,
+            PowerUp::RainbowMode => &self.rainbow_mode_power_up,
+            PowerUp::FireBall => &self.fire_ball_power_up,
+            PowerUp::BeerFountain => &self.beer_fountain_splash,
+            PowerUp::StickyPaddle => &self.sticky_paddle_power_up,
+            PowerUp::Grill => &self.grill_power_up,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -126,7 +141,7 @@ pub struct Game {
     pub entities: GameEntities,
     pub textures: GameTextures,
     pub state: GameState,
-    pub selected_menu_option: MenuOption,
+    pub ui: UiState,
     pub timers: GameTimers,
 }
 
@@ -136,7 +151,7 @@ impl Game {
             entities: GameEntities::new(),
             textures,
             state: Menu,
-            selected_menu_option: MenuOption::Play,
+            ui: UiState::default(),
             timers: GameTimers::new(),
         }
     }
@@ -153,45 +168,72 @@ impl Game {
         toggle_game(self);
 
         match self.state {
-            GameState::Menu => {
-                if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
-                    match self.selected_menu_option {
-                        MenuOption::Play => {
-                            self.state = GameState::Playing;
-                        }
-                        // TODO: Implement settings and item overview
-                        MenuOption::Settings => {}
-                        MenuOption::ItemOverview => {}
-                        MenuOption::Exit => {
-                            std::process::exit(0);
-                        }
-                    }
-                }
-
-                if is_key_pressed(KeyCode::Down) {
-                    self.selected_menu_option = self.selected_menu_option.next();
-                }
-
-                if is_key_pressed(KeyCode::Up) {
-                    self.selected_menu_option = self.selected_menu_option.previous();
-                }
-            }
+            GameState::Menu => self.update_main_menu(),
+            GameState::ItemOverview => self.update_item_overview(),
             GameState::Playing => self.update_playing(),
-            GameState::Pause => {
-                if is_key_pressed(KeyCode::P) {
+            GameState::Pause => self.update_pause(),
+            GameState::GameOver | GameState::GameWon => self.update_finished_game(),
+        }
+    }
+
+    fn update_main_menu(&mut self) {
+        if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+            match self.ui.main_menu.selected_option() {
+                MenuOption::Play => {
                     self.state = GameState::Playing;
                 }
-            }
-            GameState::GameOver => {
-                if is_key_pressed(KeyCode::Space) {
-                    Game::reset(self);
+                // TODO: Implement settings
+                MenuOption::Settings => {}
+                MenuOption::ItemOverview => {
+                    self.state = GameState::ItemOverview;
+                }
+                MenuOption::Exit => {
+                    std::process::exit(0);
                 }
             }
-            GameState::GameWon => {
-                if is_key_pressed(KeyCode::Space) {
-                    Game::reset(self);
-                }
-            }
+        }
+
+        if is_key_pressed(KeyCode::Down) {
+            self.ui.main_menu.select_next();
+        }
+
+        if is_key_pressed(KeyCode::Up) {
+            self.ui.main_menu.select_previous();
+        }
+    }
+
+    fn update_item_overview(&mut self) {
+        if is_key_pressed(KeyCode::Escape) {
+            self.state = GameState::Menu;
+            return;
+        }
+
+        if is_key_pressed(KeyCode::Left) {
+            self.ui.gallery.move_left();
+        }
+
+        if is_key_pressed(KeyCode::Right) {
+            self.ui.gallery.move_right();
+        }
+
+        if is_key_pressed(KeyCode::Up) {
+            self.ui.gallery.move_up();
+        }
+
+        if is_key_pressed(KeyCode::Down) {
+            self.ui.gallery.move_down();
+        }
+    }
+
+    fn update_pause(&mut self) {
+        if is_key_pressed(KeyCode::P) {
+            self.state = GameState::Playing;
+        }
+    }
+
+    fn update_finished_game(&mut self) {
+        if is_key_pressed(KeyCode::Space) {
+            self.reset();
         }
     }
 
@@ -199,7 +241,11 @@ impl Game {
         match self.state {
             GameState::Menu => {
                 set_default_camera();
-                draw_menu(self.selected_menu_option);
+                draw_menu(self.ui.main_menu.selected_option());
+            }
+            GameState::ItemOverview => {
+                set_default_camera();
+                draw_item_overview(&self.ui.gallery, &self.textures);
             }
             GameState::Playing => self.draw_playing(),
             GameState::Pause => {

@@ -1,3 +1,7 @@
+use crate::entities::PowerUp;
+
+pub const GALLERY_COLUMNS: usize = 3;
+
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum MenuOption {
     Play,
@@ -36,5 +40,160 @@ impl MenuOption {
             MenuOption::ItemOverview => MenuOption::Settings,
             MenuOption::Exit => MenuOption::ItemOverview,
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ItemInfo {
+    pub power_up: PowerUp,
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+pub const POWER_UP_CATALOG: [ItemInfo; 7] = [
+    ItemInfo {
+        power_up: PowerUp::ExtraBall,
+        name: "Extra Ball",
+        description: "Adds another ball to the playing field.",
+    },
+    ItemInfo {
+        power_up: PowerUp::PaddleExpand,
+        name: "Paddle Expand",
+        description: "Temporarily gives you a much wider paddle.",
+    },
+    ItemInfo {
+        power_up: PowerUp::RainbowMode,
+        name: "Rainbow Mode",
+        description: "Covers the game in a shifting rainbow of colors.",
+    },
+    ItemInfo {
+        power_up: PowerUp::FireBall,
+        name: "Fire Ball",
+        description: "Sets every ball on fire so it burns through blocks.",
+    },
+    ItemInfo {
+        power_up: PowerUp::BeerFountain,
+        name: "Beer Fountain",
+        description: "Turns your bottle upright and blasts balls upward.",
+    },
+    ItemInfo {
+        power_up: PowerUp::StickyPaddle,
+        name: "Sticky Paddle",
+        description: "Catches balls on the paddle. Press Space to release them.",
+    },
+    ItemInfo {
+        power_up: PowerUp::Grill,
+        name: "Grill",
+        description: "Fires up the blocks and turns them into hot charcoal.",
+    },
+];
+
+#[derive(Clone)]
+pub struct MainMenuState {
+    selected_option: MenuOption,
+}
+
+impl Default for MainMenuState {
+    fn default() -> Self {
+        Self {
+            selected_option: MenuOption::Play,
+        }
+    }
+}
+
+impl MainMenuState {
+    pub fn selected_option(&self) -> MenuOption {
+        self.selected_option
+    }
+
+    pub fn select_next(&mut self) {
+        self.selected_option = self.selected_option.next();
+    }
+
+    pub fn select_previous(&mut self) {
+        self.selected_option = self.selected_option.previous();
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct GalleryState {
+    selected_index: usize,
+}
+
+impl GalleryState {
+    pub fn selected_index(&self) -> usize {
+        self.selected_index
+    }
+
+    pub fn selected_item(&self) -> &'static ItemInfo {
+        &POWER_UP_CATALOG[self.selected_index]
+    }
+
+    pub fn move_left(&mut self) {
+        if !self.selected_index.is_multiple_of(GALLERY_COLUMNS) {
+            self.selected_index -= 1;
+        }
+    }
+
+    pub fn move_right(&mut self) {
+        let next_item = self.selected_index + 1;
+
+        if next_item < POWER_UP_CATALOG.len() && !next_item.is_multiple_of(GALLERY_COLUMNS) {
+            self.selected_index = next_item;
+        }
+    }
+
+    pub fn move_up(&mut self) {
+        self.selected_index = self.selected_index.saturating_sub(GALLERY_COLUMNS);
+    }
+
+    pub fn move_down(&mut self) {
+        let next_item = self.selected_index + GALLERY_COLUMNS;
+
+        if next_item < POWER_UP_CATALOG.len() {
+            self.selected_index = next_item;
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct UiState {
+    pub main_menu: MainMenuState,
+    pub gallery: GalleryState,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gallery_navigation_stays_inside_the_grid() {
+        let mut gallery = GalleryState::default();
+
+        gallery.move_left();
+        gallery.move_up();
+        assert_eq!(gallery.selected_index(), 0);
+
+        gallery.move_right();
+        gallery.move_down();
+        assert_eq!(gallery.selected_index(), 4);
+
+        gallery.move_down();
+        gallery.move_right();
+        gallery.move_right();
+        assert_eq!(gallery.selected_index(), 5);
+    }
+
+    #[test]
+    fn gallery_can_reach_the_last_partial_row() {
+        let mut gallery = GalleryState::default();
+
+        gallery.move_down();
+        gallery.move_down();
+        assert_eq!(gallery.selected_index(), 6);
+
+        gallery.move_right();
+        gallery.move_down();
+        assert_eq!(gallery.selected_index(), 6);
     }
 }
