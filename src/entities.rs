@@ -307,10 +307,10 @@ pub struct Block {
 }
 
 impl Block {
-    pub fn new() -> Self {
+    pub fn new(drop_chance: u32) -> Self {
         Block {
             active: true,
-            power_up: Block::get_random_power_up(3),
+            power_up: Block::get_random_power_up(drop_chance),
         }
     }
 

@@ -17,6 +17,7 @@ use crate::{
     },
     game::{Game, GameTextures},
     menu::{GALLERY_COLUMNS, GalleryState, ItemInfo, MenuOption, POWER_UP_CATALOG},
+    settings::{GameSettings, SettingOption, SettingsMenuState},
 };
 
 const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
@@ -167,6 +168,81 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures) {
 
     draw_item_description(&layout, gallery.selected_item());
     draw_gallery_hint(&layout);
+}
+
+pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
+    const OPTION_FONT_SIZE: u16 = 30;
+    const OPTION_SPACING: f32 = 58.0;
+
+    let title = "SETTINGS";
+    let dimensions = measure_text(title, None, GALLERY_TITLE_FONT_SIZE, 1.0);
+
+    draw_text(
+        title,
+        (screen_width() - dimensions.width) / 2.0,
+        screen_height() * 0.09,
+        GALLERY_TITLE_FONT_SIZE as f32,
+        WHITE,
+    );
+
+    let panel_width = (screen_width() * 0.7).min(620.0);
+    let panel_height = SettingOption::ALL.len() as f32 * OPTION_SPACING + 42.0;
+    let panel_x = (screen_width() - panel_width) / 2.0;
+    let panel_y = screen_height() * 0.3;
+
+    draw_rectangle(
+        panel_x,
+        panel_y,
+        panel_width,
+        panel_height,
+        Color::new(0.08, 0.08, 0.10, 1.0),
+    );
+    draw_rectangle_lines(
+        panel_x,
+        panel_y,
+        panel_width,
+        panel_height,
+        2.0,
+        Color::new(0.35, 0.35, 0.38, 1.0),
+    );
+
+    for (index, option) in SettingOption::ALL.iter().enumerate() {
+        let y = panel_y + 50.0 + index as f32 * OPTION_SPACING;
+        let selected = *option == menu.selected_option();
+        let color = if selected { YELLOW } else { WHITE };
+        let value = settings.value_label(*option);
+        let value_dimensions = measure_text(value, None, OPTION_FONT_SIZE, 1.0);
+
+        draw_text(
+            option.label(),
+            panel_x + 62.0,
+            y,
+            OPTION_FONT_SIZE as f32,
+            color,
+        );
+        draw_text(
+            value,
+            panel_x + panel_width - value_dimensions.width - 50.0,
+            y,
+            OPTION_FONT_SIZE as f32,
+            color,
+        );
+
+        if selected {
+            draw_text(">", panel_x + 28.0, y, OPTION_FONT_SIZE as f32, YELLOW);
+        }
+    }
+
+    let hint = "Up/Down select    Left/Right change    Esc back";
+    let dimensions = measure_text(hint, None, GALLERY_HINT_FONT_SIZE, 1.0);
+
+    draw_text(
+        hint,
+        (screen_width() - dimensions.width) / 2.0,
+        screen_height() * 0.95,
+        GALLERY_HINT_FONT_SIZE as f32,
+        WHITE,
+    );
 }
 
 fn draw_gallery_title(layout: &GalleryLayout) {

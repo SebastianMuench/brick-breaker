@@ -1,4 +1,4 @@
-use crate::entities::PowerUp;
+use crate::{entities::PowerUp, settings::SettingsMenuState};
 
 pub const GALLERY_COLUMNS: usize = 3;
 
@@ -160,6 +160,7 @@ impl GalleryState {
 pub struct UiState {
     pub main_menu: MainMenuState,
     pub gallery: GalleryState,
+    pub settings_menu: SettingsMenuState,
 }
 
 #[cfg(test)]

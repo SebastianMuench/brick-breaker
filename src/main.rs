@@ -6,6 +6,7 @@ mod draw;
 mod entities;
 mod game;
 mod menu;
+mod settings;
 mod state;
 mod system;
 

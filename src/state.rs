@@ -2,6 +2,7 @@
 pub enum GameState {
     Menu,
     ItemOverview,
+    Settings,
     Playing,
     Pause,
     GameOver,

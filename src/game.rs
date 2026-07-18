@@ -2,10 +2,11 @@ use crate::{
     BLOCKS_H, BLOCKS_W, PADDLE_MOVE_DELTA, SPEED_MULTIPLYER,
     draw::{
         draw_game, draw_game_over, draw_game_won, draw_item_overview, draw_menu, draw_pause,
-        set_game_camera,
+        draw_settings, set_game_camera,
     },
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
     menu::{MenuOption, UiState},
+    settings::{GameSettings, SettingOption},
     state::GameState::{self, Menu},
     system::*,
 };
@@ -25,16 +26,16 @@ pub struct GameEntities {
     pub falling_power_ups: Vec<FallingPowerUp>,
 }
 
-fn new_blocks() -> [[Block; BLOCKS_W]; BLOCKS_H] {
-    std::array::from_fn(|_| std::array::from_fn(|_| Block::new()))
+fn new_blocks(drop_chance: u32) -> [[Block; BLOCKS_W]; BLOCKS_H] {
+    std::array::from_fn(|_| std::array::from_fn(|_| Block::new(drop_chance)))
 }
 
 impl GameEntities {
-    fn new() -> Self {
+    fn new(drop_chance: u32) -> Self {
         GameEntities {
             player: Paddle::new(),
             balls: vec![Ball::new()],
-            blocks: new_blocks(),
+            blocks: new_blocks(drop_chance),
             falling_power_ups: Vec::new(),
         }
     }
@@ -143,23 +144,27 @@ pub struct Game {
     pub state: GameState,
     pub ui: UiState,
     pub timers: GameTimers,
+    pub settings: GameSettings,
 }
 
 impl Game {
     pub fn new(textures: GameTextures) -> Self {
+        let settings = GameSettings::default();
+
         Game {
-            entities: GameEntities::new(),
+            entities: GameEntities::new(settings.item_frequency.drop_chance()),
             textures,
             state: Menu,
             ui: UiState::default(),
             timers: GameTimers::new(),
+            settings,
         }
     }
 
     fn reset(&mut self) {
         // we need to reset all fields except the textures to default in order to avoid reloading the
         // textures everytime we want to restart the game
-        self.entities = GameEntities::new();
+        self.entities = GameEntities::new(self.settings.item_frequency.drop_chance());
         self.state = GameState::Playing;
         self.timers = GameTimers::new();
     }
@@ -170,6 +175,7 @@ impl Game {
         match self.state {
             GameState::Menu => self.update_main_menu(),
             GameState::ItemOverview => self.update_item_overview(),
+            GameState::Settings => self.update_settings(),
             GameState::Playing => self.update_playing(),
             GameState::Pause => self.update_pause(),
             GameState::GameOver | GameState::GameWon => self.update_finished_game(),
@@ -182,8 +188,9 @@ impl Game {
                 MenuOption::Play => {
                     self.state = GameState::Playing;
                 }
-                // TODO: Implement settings
-                MenuOption::Settings => {}
+                MenuOption::Settings => {
+                    self.state = GameState::Settings;
+                }
                 MenuOption::ItemOverview => {
                     self.state = GameState::ItemOverview;
                 }
@@ -199,6 +206,43 @@ impl Game {
 
         if is_key_pressed(KeyCode::Up) {
             self.ui.main_menu.select_previous();
+        }
+    }
+
+    fn update_settings(&mut self) {
+        if is_key_pressed(KeyCode::Escape) {
+            self.state = GameState::Menu;
+            return;
+        }
+
+        if is_key_pressed(KeyCode::Down) {
+            self.ui.settings_menu.select_next();
+        }
+
+        if is_key_pressed(KeyCode::Up) {
+            self.ui.settings_menu.select_previous();
+        }
+
+        let selected_option = self.ui.settings_menu.selected_option();
+        let select_previous = is_key_pressed(KeyCode::Left);
+        let select_next = is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Enter);
+
+        if select_previous {
+            self.settings.select_previous_value(selected_option);
+        } else if select_next {
+            self.settings.select_next_value(selected_option);
+        } else {
+            return;
+        }
+
+        match selected_option {
+            SettingOption::Fullscreen => {
+                macroquad::window::set_fullscreen(self.settings.fullscreen);
+            }
+            SettingOption::ItemFrequency => {
+                self.entities
+                    .recalculate_power_ups(self.settings.item_frequency.drop_chance());
+            }
         }
     }
 
@@ -246,6 +290,10 @@ impl Game {
             GameState::ItemOverview => {
                 set_default_camera();
                 draw_item_overview(&self.ui.gallery, &self.textures);
+            }
+            GameState::Settings => {
+                set_default_camera();
+                draw_settings(&self.ui.settings_menu, &self.settings);
             }
             GameState::Playing => self.draw_playing(),
             GameState::Pause => {
