@@ -3,6 +3,8 @@ use macroquad::{
     color::{Color, WHITE},
     math::{Rect as TextureRect, Vec2, vec2},
     miniquad::window::screen_size,
+    shapes::draw_rectangle,
+    text::{TextParams, draw_text_ex},
     texture::{DrawTextureParams, draw_texture_ex},
     time::get_time,
 };
@@ -21,6 +23,22 @@ const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
 pub fn draw_game(game: &Game) {
     let color = get_color(game);
 
+    let progress = format!(
+        "LEVEL {} / {}",
+        game.entities.level + 1,
+        crate::levels::LEVEL_COUNT
+    );
+    draw_text_ex(
+        &progress,
+        8.,
+        WORLD_H * 0.5 + 18.,
+        TextParams {
+            font_size: 36,
+            font_scale: 1. / 3.,
+            color: Color::from_rgba(145, 153, 175, 255),
+            ..Default::default()
+        },
+    );
     draw_player(game, color);
 
     for ball in game.entities.balls.iter() {
@@ -58,7 +76,7 @@ pub fn draw_game(game: &Game) {
 
     for (j, row) in game.entities.blocks.iter().enumerate().take(BLOCKS_H) {
         for (i, block) in row.iter().enumerate().take(BLOCKS_W) {
-            if block.active {
+            if block.hits_left > 0 {
                 let block_width = WORLD_W / BLOCKS_W as f32;
                 let block_height = WORLD_H / (2.0 * BLOCKS_H as f32);
                 let grill_active = game.timers.grill_end_time > 0.0;
@@ -84,17 +102,42 @@ pub fn draw_game(game: &Game) {
                     None
                 };
 
+                let x = i as f32 * block_width;
+                let y = j as f32 * block_height;
+                let tint = match block.hits_left {
+                    _ if grill_active || game.timers.rainbow_mode_end_time > 0. => color,
+                    2 => Color::from_rgba(80, 195, 255, 255),
+                    3 => Color::from_rgba(255, 186, 60, 255),
+                    _ => color,
+                };
                 draw_texture_ex(
                     texture,
-                    i as f32 * block_width,
-                    j as f32 * block_height,
-                    color,
+                    x,
+                    y,
+                    tint,
                     DrawTextureParams {
                         dest_size: Some(Vec2::new(block_width, block_height)),
                         source,
                         ..Default::default()
                     },
                 );
+
+                // Keep durability readable during rainbow and charcoal effects.
+                if block.hits_left > 1 {
+                    let count = block.hits_left as f32;
+                    let left = x + (block_width - count * 8.) / 2.;
+                    let top = y + block_height / 2. - 4.;
+                    draw_rectangle(
+                        left - 1.,
+                        top,
+                        count * 8. + 2.,
+                        8.,
+                        Color::from_rgba(25, 30, 50, 255),
+                    );
+                    for mark in 0..block.hits_left {
+                        draw_rectangle(left + mark as f32 * 8. + 2., top + 2., 4., 4., WHITE);
+                    }
+                }
             }
         }
     }

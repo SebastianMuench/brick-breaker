@@ -302,15 +302,19 @@ impl Ball {
 
 #[derive(Clone, Copy)]
 pub struct Block {
-    pub active: bool,
+    pub hits_left: u8,
     pub power_up: Option<PowerUp>,
 }
 
 impl Block {
-    pub fn new(drop_chance: u32) -> Self {
+    pub fn new(hits_left: u8, drop_chance: u32) -> Self {
         Block {
-            active: true,
-            power_up: Block::get_random_power_up(drop_chance),
+            hits_left,
+            power_up: if hits_left == 0 {
+                None
+            } else {
+                Self::get_random_power_up(drop_chance)
+            },
         }
     }
 

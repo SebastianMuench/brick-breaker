@@ -5,6 +5,7 @@ pub enum GameState {
     Settings,
     Playing,
     Pause,
+    LevelCleared,
     GameOver,
     GameWon,
 }

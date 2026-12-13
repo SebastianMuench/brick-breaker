@@ -1,10 +1,11 @@
 use crate::{
-    BLOCKS_H, BLOCKS_W, PADDLE_MOVE_DELTA, SPEED_MULTIPLYER,
+    PADDLE_MOVE_DELTA, SPEED_MULTIPLYER,
     draw::{
         self, draw_game, draw_game_over, draw_game_won, draw_item_overview, draw_menu, draw_pause,
         draw_settings, set_game_camera,
     },
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
+    levels::{Board, LEVEL_COUNT, new_board},
     menu::{MenuOption, UiState},
     settings::{GameSettings, SettingOption},
     state::GameState::{self, Menu},
@@ -26,29 +27,37 @@ use macroquad::{
 pub struct GameEntities {
     pub player: Paddle,
     pub balls: Vec<Ball>,
-    pub blocks: [[Block; BLOCKS_W]; BLOCKS_H],
+    pub blocks: Board,
+    pub level: usize,
     pub falling_power_ups: Vec<FallingPowerUp>,
 }
 
-fn new_blocks(drop_chance: u32) -> [[Block; BLOCKS_W]; BLOCKS_H] {
-    std::array::from_fn(|_| std::array::from_fn(|_| Block::new(drop_chance)))
-}
-
 impl GameEntities {
-    fn new(drop_chance: u32) -> Self {
+    pub fn new(level: usize, drop_chance: u32) -> Self {
         GameEntities {
             player: Paddle::new(),
             balls: vec![Ball::new()],
-            blocks: new_blocks(drop_chance),
+            blocks: new_board(level, drop_chance),
+            level,
             falling_power_ups: Vec::new(),
         }
     }
 
     pub fn recalculate_power_ups(&mut self, drop_chance: u32) {
-        for block_row in self.blocks.iter_mut() {
-            for block in block_row.iter_mut() {
-                block.power_up = Block::get_random_power_up(drop_chance);
-            }
+        for block in self.blocks.iter_mut().flatten().filter(|b| b.hits_left > 0) {
+            block.power_up = Block::get_random_power_up(drop_chance);
+        }
+    }
+
+    fn round_state(&self) -> GameState {
+        if self.balls.is_empty() {
+            GameState::GameOver
+        } else if self.blocks.iter().flatten().any(|b| b.hits_left > 0) {
+            GameState::Playing
+        } else if self.level + 1 < LEVEL_COUNT {
+            GameState::LevelCleared
+        } else {
+            GameState::GameWon
         }
     }
 }
@@ -158,7 +167,7 @@ impl Game {
         let settings = GameSettings::default();
 
         Game {
-            entities: GameEntities::new(settings.item_frequency.drop_chance()),
+            entities: GameEntities::new(0, settings.item_frequency.drop_chance()),
             textures,
             state: Menu,
             ui: UiState::default(),
@@ -169,10 +178,12 @@ impl Game {
         }
     }
 
-    fn reset(&mut self) {
-        // we need to reset all fields except the textures to default in order to avoid reloading the
-        // textures everytime we want to restart the game
-        self.entities = GameEntities::new(self.settings.item_frequency.drop_chance());
+    fn wait_for_start(&mut self, press: Option<Vec2>, level: usize) {
+        if press.is_none() && !is_key_pressed(KeyCode::Space) {
+            return;
+        }
+        self.dragging = false;
+        self.entities = GameEntities::new(level, self.settings.item_frequency.drop_chance());
         self.state = GameState::Playing;
         self.timers = GameTimers::new();
     }
@@ -204,12 +215,9 @@ impl Game {
                     self.state = GameState::Playing;
                 }
             }
-            GameState::GameOver | GameState::GameWon => {
-                if is_key_pressed(KeyCode::Space) || press.is_some() {
-                    self.dragging = false;
-                    self.reset();
-                }
-            }
+            GameState::LevelCleared => self.wait_for_start(press, self.entities.level + 1),
+            GameState::GameOver => self.wait_for_start(press, self.entities.level),
+            GameState::GameWon => self.wait_for_start(press, 0),
         }
     }
 
@@ -221,6 +229,7 @@ impl Game {
         if tapped.is_some() || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
             match self.ui.main_menu.selected_option() {
                 MenuOption::Play => {
+                    self.timers = GameTimers::new();
                     self.state = GameState::Playing;
                 }
                 MenuOption::Settings => {
@@ -338,12 +347,17 @@ impl Game {
             GameState::Pause => {
                 self.draw_playing();
                 draw::set_ui_camera();
-                draw_pause();
+                draw_pause(self.entities.level + 1);
             }
             GameState::GameOver => {
                 self.draw_playing();
                 draw::set_ui_camera();
-                draw_game_over();
+                draw_game_over(self.entities.level + 1);
+            }
+            GameState::LevelCleared => {
+                self.draw_playing();
+                draw::set_ui_camera();
+                draw::draw_level_cleared(self.entities.level + 1);
             }
             GameState::GameWon => {
                 self.draw_playing();
@@ -357,15 +371,7 @@ impl Game {
         self.handle_input();
         self.update_entities();
         self.handle_collision();
-        self.update_game_state();
-    }
-
-    pub fn update_game_state(&mut self) {
-        if game_lost(&self.entities.balls) {
-            self.state = GameState::GameOver;
-        } else if game_won(self) {
-            self.state = GameState::GameWon;
-        }
+        self.state = self.entities.round_state();
     }
 
     pub fn handle_collision(&mut self) {
@@ -373,7 +379,7 @@ impl Game {
         handle_top_collision(self);
         handle_paddle_collision(self);
         handle_beer_fountain_collision(self);
-        handle_block_collision(self);
+        handle_block_collision(&mut self.entities);
         handle_power_up_collision(self);
     }
 
@@ -432,5 +438,35 @@ impl Game {
     pub fn draw_playing(&self) {
         set_game_camera();
         draw_game(self);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_last_board_ends_the_game() {
+        for level in 0..LEVEL_COUNT {
+            let mut entities = GameEntities::new(level, 0);
+            for block in entities.blocks.iter_mut().flatten() {
+                block.hits_left = 0;
+            }
+            entities.blocks[0][0].hits_left = 1;
+            assert!(matches!(entities.round_state(), GameState::Playing));
+            entities.blocks[0][0].hits_left = 0;
+            if level + 1 == LEVEL_COUNT {
+                assert!(matches!(entities.round_state(), GameState::GameWon));
+            } else {
+                assert!(matches!(entities.round_state(), GameState::LevelCleared));
+            }
+        }
+    }
+
+    #[test]
+    fn losing_the_last_ball_ends_the_round() {
+        let mut entities = GameEntities::new(1, 0);
+        entities.balls.clear();
+        assert!(matches!(entities.round_state(), GameState::GameOver));
     }
 }

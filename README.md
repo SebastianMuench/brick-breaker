@@ -17,9 +17,9 @@ references of my friend group.
 - [ ] rebalance power ups (either max amount or way lower drop chance) - this will be ongoing
 - [ ] stylized background
 - [x] handling the paddle height scaling
-- [ ] multiple difficulties or levels
-- [ ] multi-hit bricks
-- [ ] add a menu
+- [x] three progressively harder levels
+- [x] multi-hit bricks
+- [x] add a menu
 - [ ] more power ups
   - [ ] bell (sound wave type effect)
   - [ ] fliesentisch (wichtig! not sure what this should do yet)
@@ -27,12 +27,23 @@ references of my friend group.
   - [ ] pool
   - [ ] partybox 300
 
+## Levels
+
+Clear all three boards to win. Silver bricks take one hit, blue bricks take
+two and gold bricks take three. The dots show how many hits a reinforced
+brick has left. Fireballs break any brick immediately. Power-ups drop
+only when a brick breaks.
+
+Tap or press Space after each round to advance, retry the current board
+after a loss, or replay from level one after winning. Each board starts
+with a fresh paddle and ball. Your item frequency setting carries over.
+
 ## Playing on a phone
 
 Tap Play, then drag horizontally anywhere on the game canvas. In portrait
 mode you can drag below the board to keep the paddle visible. Lift your
 finger to release sticky balls. Tap the pause icon in the top right, then
-tap anywhere to resume. After a win or loss, tap to restart.
+tap anywhere to resume. After a round, tap to continue.
 
 Tap settings rows to cycle values or gallery cards to inspect items. Tap
 the bottom hint to go back. Keyboard controls still work.
