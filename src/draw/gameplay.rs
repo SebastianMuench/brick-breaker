@@ -2,6 +2,7 @@ use macroquad::{
     camera::{Camera2D, set_camera},
     color::{Color, WHITE},
     math::{Rect as TextureRect, Vec2, vec2},
+    miniquad::window::screen_size,
     texture::{DrawTextureParams, draw_texture_ex},
     time::get_time,
 };
@@ -188,8 +189,29 @@ fn draw_beer_fountain(game: &Game, color: Color) {
     }
 }
 
+fn game_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
+    let scale = (width as f32 / WORLD_W).min(height as f32 / WORLD_H);
+    let w = (WORLD_W * scale).round() as i32;
+    let h = (WORLD_H * scale).round() as i32;
+    ((width - w) / 2, (height - h) / 2, w, h)
+}
+
+pub fn paddle_target(screen_x: f32) -> f32 {
+    let (width, height) = screen_size();
+    let pixel_x = screen_x * macroquad::window::screen_dpi_scale();
+    world_x(pixel_x, width as i32, height as i32)
+}
+
+fn world_x(pixel_x: f32, width: i32, height: i32) -> f32 {
+    let (left, _, w, _) = game_viewport(width, height);
+    (pixel_x - left as f32) * WORLD_W / w.max(1) as f32
+}
+
 pub fn set_game_camera() {
+    // Camera viewports use framebuffer pixels, including on high-DPI displays.
+    let (width, height) = screen_size();
     set_camera(&Camera2D {
+        viewport: Some(game_viewport(width as i32, height as i32)),
         zoom: vec2(2.0 / WORLD_W, 2.0 / WORLD_H),
         target: vec2(WORLD_W / 2.0, WORLD_H / 2.0),
         ..Default::default()
@@ -207,5 +229,27 @@ fn get_color(game: &Game) -> Color {
         )
     } else {
         WHITE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn touch_positions_follow_the_visible_playfield() {
+        assert_eq!(world_x(227., 844, 390), 0.);
+        assert_eq!(world_x(422., 844, 390), WORLD_W / 2.);
+        assert_eq!(world_x(617., 844, 390), WORLD_W);
+        assert_eq!(world_x(195., 390, 844), WORLD_W / 2.);
+        assert_eq!(world_x(390., 780, 1688), WORLD_W / 2.);
+    }
+
+    #[test]
+    fn playfield_fits_and_stays_centered_after_resizing() {
+        assert_eq!(game_viewport(3840, 2160), (840, 0, 2160, 2160));
+        assert_eq!(game_viewport(3440, 1440), (1000, 0, 1440, 1440));
+        assert_eq!(game_viewport(900, 1601), (0, 350, 900, 900));
+        assert_eq!(game_viewport(800, 800), (0, 0, 800, 800));
     }
 }

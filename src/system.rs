@@ -15,21 +15,7 @@ pub use power_ups::{
     update_rainbow_mode,
 };
 
-use crate::{BLOCKS_H, BLOCKS_W, entities::Ball, game::Game, state::GameState};
-use macroquad::prelude::*;
-
-pub fn toggle_game(game: &mut Game) {
-    if is_key_pressed(KeyCode::P) {
-        game.state = match game.state {
-            GameState::Playing => GameState::Pause,
-            GameState::Pause => {
-                game.timers.next_speed_increase_time = get_time() + 10.0;
-                GameState::Playing
-            }
-            state => state,
-        };
-    }
-}
+use crate::{BLOCKS_H, BLOCKS_W, entities::Ball, game::Game};
 
 pub fn game_won(game: &Game) -> bool {
     for row in game.entities.blocks.iter().take(BLOCKS_H) {

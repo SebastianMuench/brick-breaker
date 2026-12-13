@@ -1,6 +1,7 @@
 use macroquad::{
+    camera::{Camera2D, set_camera},
     color::{Color, WHITE, YELLOW},
-    math::Vec2,
+    math::{Rect, Vec2},
     shapes::{draw_rectangle, draw_rectangle_lines},
     text::{draw_text, measure_text},
     texture::{DrawTextureParams, draw_texture_ex},
@@ -13,56 +14,145 @@ use crate::{
     settings::{GameSettings, SettingOption, SettingsMenuState},
 };
 
+// Keep menu text and hit targets in the same coordinate system on small canvases.
+fn ui_scale() -> f32 {
+    (screen_width() / 600.0)
+        .min(screen_height() / 480.0)
+        .clamp(0.01, 1.0)
+}
+
+fn ui_width() -> f32 {
+    screen_width() / ui_scale()
+}
+fn ui_height() -> f32 {
+    screen_height() / ui_scale()
+}
+
+pub fn set_ui_camera() {
+    set_camera(&Camera2D {
+        target: Vec2::new(ui_width() / 2., ui_height() / 2.),
+        zoom: Vec2::new(2. / ui_width(), 2. / ui_height()),
+        ..Default::default()
+    });
+}
+
+fn menu_baseline(index: usize) -> f32 {
+    ui_height() * 0.45 + index as f32 * menu_spacing()
+}
+
+fn menu_spacing() -> f32 {
+    (ui_height() * 0.1).clamp(48., 84.)
+}
+const SETTING_SPACING: f32 = 58.;
+fn setting_baseline(index: usize) -> f32 {
+    ui_height() * 0.3 + 50. + index as f32 * SETTING_SPACING
+}
+
+fn settings_width() -> f32 {
+    (ui_width() * 0.94).min(620.)
+}
+
+pub fn menu_at(point: Vec2) -> Option<MenuOption> {
+    let point = point / ui_scale();
+    let spacing = menu_spacing();
+    MenuOption::ALL
+        .into_iter()
+        .enumerate()
+        .find_map(|(i, option)| {
+            let baseline = menu_baseline(i);
+            Rect::new(
+                ui_width() / 2. - 175.,
+                baseline - 12. - spacing / 2.,
+                350.,
+                spacing,
+            )
+            .contains(point)
+            .then_some(option)
+        })
+}
+
+pub fn setting_at(point: Vec2) -> Option<SettingOption> {
+    let point = point / ui_scale();
+    let width = settings_width();
+    SettingOption::ALL
+        .into_iter()
+        .enumerate()
+        .find_map(|(i, option)| {
+            let top = setting_baseline(i) - 40.;
+            Rect::new((ui_width() - width) / 2., top, width, SETTING_SPACING)
+                .contains(point)
+                .then_some(option)
+        })
+}
+
+pub fn item_at(point: Vec2) -> Option<usize> {
+    let layout = GalleryLayout::new(ui_width(), ui_height());
+    (0..POWER_UP_CATALOG.len()).find(|&i| layout.card(i).contains(point / ui_scale()))
+}
+
+pub fn back_at(point: Vec2) -> bool {
+    point.y >= screen_height() * 0.88
+}
+
+pub fn pause_button() -> Rect {
+    Rect::new(screen_width() - 48., 0., 48., 48.)
+}
+
+pub fn draw_pause_button() {
+    let button = pause_button();
+    draw_rectangle(button.x + 5., 5., 38., 38., Color::new(0., 0., 0., 0.75));
+    for x in [button.x + 16., button.x + 27.] {
+        draw_rectangle(x, 14., 5., 20., WHITE);
+    }
+}
+
 fn draw_centered_text(text: &str, font_size: u16, color: Color) {
     // Optional: draw a semi-transparent background overlay to make the text pop
     draw_rectangle(
         0.0,
         0.0,
-        screen_width(),
-        screen_height(),
+        ui_width(),
+        ui_height(),
         Color::new(0.0, 0.0, 0.0, 0.5),
     );
 
     let dimensions = measure_text(text, None, font_size, 1.0);
-    let x = (screen_width() - dimensions.width) / 2.0;
-    let y = (screen_height() - dimensions.height) / 2.0 + dimensions.offset_y;
+    let x = (ui_width() - dimensions.width) / 2.0;
+    let y = (ui_height() - dimensions.height) / 2.0 + dimensions.offset_y;
     draw_text(text, x, y, font_size as f32, color);
 }
 
 pub fn draw_game_over() {
-    draw_centered_text("Game Over! Press Space to Restart", 32, WHITE);
+    draw_centered_text("Game Over! Tap or press Space", 32, WHITE);
 }
 
 pub fn draw_game_won() {
-    draw_centered_text("You Won! Press Space to Restart", 32, WHITE);
+    draw_centered_text("You Won! Tap or press Space", 32, WHITE);
 }
 
 pub fn draw_pause() {
-    draw_centered_text("Game Paused! Press P to Resume", 32, WHITE);
+    draw_centered_text("Paused! Tap or press P to resume", 32, WHITE);
 }
 
 pub fn draw_menu(selected_option: MenuOption) {
     const TITLE_FONT_SIZE: u16 = 64;
     const OPTION_FONT_SIZE: u16 = 32;
-    const OPTION_SPACING: f32 = 48.0;
 
     let title = "SEP PONG";
     let title_dimensions = measure_text(title, None, TITLE_FONT_SIZE, 1.0);
 
     draw_text(
         title,
-        (screen_width() - title_dimensions.width) / 2.0,
-        screen_height() * 0.3,
+        (ui_width() - title_dimensions.width) / 2.0,
+        ui_height() * 0.3,
         TITLE_FONT_SIZE as f32,
         WHITE,
     );
 
-    let start_y = screen_height() * 0.45;
-
     for (index, option) in MenuOption::ALL.iter().enumerate() {
         let dimensions = measure_text(option.label(), None, OPTION_FONT_SIZE, 1.0);
-        let x = (screen_width() - dimensions.width) / 2.0;
-        let y = start_y + index as f32 * OPTION_SPACING;
+        let x = (ui_width() - dimensions.width) / 2.0;
+        let y = menu_baseline(index);
         let is_selected = *option == selected_option;
 
         draw_text(
@@ -84,19 +174,28 @@ pub fn draw_menu(selected_option: MenuOption) {
         }
     }
 
-    let hint = "Arrow keys to select, Enter to confirm";
+    let hint = "Tap an option or use arrows and Enter";
+    let movement = "Drag to move, lift to release sticky balls";
+    let movement_width = measure_text(movement, None, 20, 1.0).width;
+    draw_text(
+        movement,
+        (ui_width() - movement_width) / 2.,
+        ui_height() * 0.92,
+        20.,
+        WHITE,
+    );
     let hint_dimensions = measure_text(hint, None, 20, 1.0);
     draw_text(
         hint,
-        (screen_width() - hint_dimensions.width) / 2.0,
-        screen_height() * 0.85,
+        (ui_width() - hint_dimensions.width) / 2.0,
+        ui_height() * 0.85,
         20.0,
         WHITE,
     );
 }
 
 const GALLERY_TITLE_FONT_SIZE: u16 = 42;
-const GALLERY_ITEM_FONT_SIZE: u16 = 20;
+const GALLERY_ITEM_FONT_SIZE: u16 = 17;
 const DESCRIPTION_TITLE_SIZE: u16 = 26;
 const DESCRIPTION_FONT_SIZE: u16 = 18;
 const GALLERY_HINT_FONT_SIZE: u16 = 18;
@@ -116,6 +215,15 @@ struct GalleryLayout {
 }
 
 impl GalleryLayout {
+    fn card(&self, index: usize) -> Rect {
+        let column = index % GALLERY_COLUMNS;
+        let row = index / GALLERY_COLUMNS;
+        let x = self.grid_left + column as f32 * (self.card_width + self.card_gap);
+        let y = self.grid_top + row as f32 * self.row_height;
+        let height = self.row_height * 0.88;
+        Rect::new(x, y, self.card_width, height)
+    }
+
     fn new(screen_width: f32, screen_height: f32) -> Self {
         let grid_top = screen_height * 0.13;
         let grid_bottom = screen_height * 0.65;
@@ -143,7 +251,7 @@ impl GalleryLayout {
 }
 
 pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures) {
-    let layout = GalleryLayout::new(screen_width(), screen_height());
+    let layout = GalleryLayout::new(ui_width(), ui_height());
 
     draw_gallery_title(&layout);
 
@@ -163,23 +271,22 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures) {
 
 pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
     const OPTION_FONT_SIZE: u16 = 30;
-    const OPTION_SPACING: f32 = 58.0;
 
     let title = "SETTINGS";
     let dimensions = measure_text(title, None, GALLERY_TITLE_FONT_SIZE, 1.0);
 
     draw_text(
         title,
-        (screen_width() - dimensions.width) / 2.0,
-        screen_height() * 0.09,
+        (ui_width() - dimensions.width) / 2.0,
+        ui_height() * 0.09,
         GALLERY_TITLE_FONT_SIZE as f32,
         WHITE,
     );
 
-    let panel_width = (screen_width() * 0.7).min(620.0);
-    let panel_height = SettingOption::ALL.len() as f32 * OPTION_SPACING + 42.0;
-    let panel_x = (screen_width() - panel_width) / 2.0;
-    let panel_y = screen_height() * 0.3;
+    let panel_width = settings_width();
+    let panel_height = SettingOption::ALL.len() as f32 * SETTING_SPACING + 42.0;
+    let panel_x = (ui_width() - panel_width) / 2.0;
+    let panel_y = ui_height() * 0.3;
 
     draw_rectangle(
         panel_x,
@@ -198,7 +305,7 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
     );
 
     for (index, option) in SettingOption::ALL.iter().enumerate() {
-        let y = panel_y + 50.0 + index as f32 * OPTION_SPACING;
+        let y = setting_baseline(index);
         let selected = *option == menu.selected_option();
         let color = if selected { YELLOW } else { WHITE };
         let value = settings.value_label(*option);
@@ -224,13 +331,13 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
         }
     }
 
-    let hint = "Up/Down select    Left/Right change    Esc back";
+    let hint = "Tap a row to change    |    Tap here or Esc to go back";
     let dimensions = measure_text(hint, None, GALLERY_HINT_FONT_SIZE, 1.0);
 
     draw_text(
         hint,
-        (screen_width() - dimensions.width) / 2.0,
-        screen_height() * 0.95,
+        (ui_width() - dimensions.width) / 2.0,
+        ui_height() * 0.95,
         GALLERY_HINT_FONT_SIZE as f32,
         WHITE,
     );
@@ -256,11 +363,9 @@ fn draw_gallery_card(
     selected: bool,
     textures: &GameTextures,
 ) {
-    let column = index % GALLERY_COLUMNS;
-    let row = index / GALLERY_COLUMNS;
-    let x = layout.grid_left + column as f32 * (layout.card_width + layout.card_gap);
-    let y = layout.grid_top + row as f32 * layout.row_height;
-    let height = layout.row_height * 0.88;
+    let Rect {
+        x, y, h: height, ..
+    } = layout.card(index);
     let card_color = if selected {
         Color::new(0.24, 0.20, 0.08, 1.0)
     } else {
@@ -340,7 +445,7 @@ fn draw_item_description(layout: &GalleryLayout, item: &ItemInfo) {
 }
 
 fn draw_gallery_hint(layout: &GalleryLayout) {
-    let hint = "Arrow keys to browse    Esc to go back";
+    let hint = "Tap an item    |    Tap here or Esc to go back";
     let dimensions = measure_text(hint, None, GALLERY_HINT_FONT_SIZE, 1.0);
 
     draw_text(

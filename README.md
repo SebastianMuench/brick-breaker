@@ -26,3 +26,40 @@ references of my friend group.
   - [ ] beamer
   - [ ] pool
   - [ ] partybox 300
+
+## Playing on a phone
+
+Tap Play, then drag horizontally anywhere on the game canvas. In portrait
+mode you can drag below the board to keep the paddle visible. Lift your
+finger to release sticky balls. Tap the pause icon in the top right, then
+tap anywhere to resume. After a win or loss, tap to restart.
+
+Tap settings rows to cycle values or gallery cards to inspect items. Tap
+the bottom hint to go back. Keyboard controls still work.
+
+## Embedding the WebAssembly build
+
+Build with `cargo build --target wasm32-unknown-unknown --release`.
+Serve the following files together over HTTP, preserving the asset paths.
+
+- `web/index.html` as `index.html`
+- `target/wasm32-unknown-unknown/release/Seppong.wasm`
+- The matching Macroquad `mq_js_bundle.js` from the website
+- The entire `assets/` directory
+
+The wrapper keeps touch gestures inside the canvas and resizes on rotation.
+For a phone-sized iframe, allow room below the square board for dragging.
+For example, add this after the desktop iframe styles in the parent page.
+
+```css
+@media (pointer: coarse) {
+    .arcade iframe {
+        width: 100vw;
+        height: 76dvh;
+    }
+
+    .arcade-keys {
+        display: none;
+    }
+}
+```

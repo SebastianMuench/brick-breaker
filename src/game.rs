@@ -1,7 +1,7 @@
 use crate::{
     BLOCKS_H, BLOCKS_W, PADDLE_MOVE_DELTA, SPEED_MULTIPLYER,
     draw::{
-        draw_game, draw_game_over, draw_game_won, draw_item_overview, draw_menu, draw_pause,
+        self, draw_game, draw_game_over, draw_game_won, draw_item_overview, draw_menu, draw_pause,
         draw_settings, set_game_camera,
     },
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
@@ -13,7 +13,11 @@ use crate::{
 
 use macroquad::{
     camera::set_default_camera,
-    input::{KeyCode, is_key_down, is_key_pressed},
+    input::{
+        KeyCode, MouseButton, TouchPhase, is_key_down, is_key_pressed, is_mouse_button_down,
+        is_mouse_button_pressed, is_mouse_button_released, mouse_position, touches,
+    },
+    math::Vec2,
     texture::{Texture2D, load_texture},
     time::get_time,
 };
@@ -145,6 +149,8 @@ pub struct Game {
     pub ui: UiState,
     pub timers: GameTimers,
     pub settings: GameSettings,
+    dragging: bool,
+    pointer_controls: bool,
 }
 
 impl Game {
@@ -158,6 +164,8 @@ impl Game {
             ui: UiState::default(),
             timers: GameTimers::new(),
             settings,
+            dragging: false,
+            pointer_controls: false,
         }
     }
 
@@ -170,20 +178,47 @@ impl Game {
     }
 
     pub fn update(&mut self) {
-        toggle_game(self);
+        // Macroquad also emits mouse presses for short touches that end within one frame.
+        let press =
+            is_mouse_button_pressed(MouseButton::Left).then(|| Vec2::from(mouse_position()));
+        self.pointer_controls |= press.is_some();
 
         match self.state {
-            GameState::Menu => self.update_main_menu(),
-            GameState::ItemOverview => self.update_item_overview(),
-            GameState::Settings => self.update_settings(),
-            GameState::Playing => self.update_playing(),
-            GameState::Pause => self.update_pause(),
-            GameState::GameOver | GameState::GameWon => self.update_finished_game(),
+            GameState::Menu => self.update_main_menu(press),
+            GameState::ItemOverview => self.update_item_overview(press),
+            GameState::Settings => self.update_settings(press),
+            GameState::Playing => {
+                if is_key_pressed(KeyCode::P)
+                    || press.is_some_and(|p| draw::pause_button().contains(p))
+                {
+                    self.state = GameState::Pause;
+                    self.dragging = false;
+                } else {
+                    self.dragging |= press.is_some();
+                    self.update_playing();
+                }
+            }
+            GameState::Pause => {
+                if is_key_pressed(KeyCode::P) || press.is_some() {
+                    self.timers.next_speed_increase_time = get_time() + 10.;
+                    self.state = GameState::Playing;
+                }
+            }
+            GameState::GameOver | GameState::GameWon => {
+                if is_key_pressed(KeyCode::Space) || press.is_some() {
+                    self.dragging = false;
+                    self.reset();
+                }
+            }
         }
     }
 
-    fn update_main_menu(&mut self) {
-        if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+    fn update_main_menu(&mut self, press: Option<Vec2>) {
+        let tapped = press.and_then(draw::menu_at);
+        if let Some(option) = tapped {
+            self.ui.main_menu.selected_option = option;
+        }
+        if tapped.is_some() || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
             match self.ui.main_menu.selected_option() {
                 MenuOption::Play => {
                     self.state = GameState::Playing;
@@ -194,6 +229,7 @@ impl Game {
                 MenuOption::ItemOverview => {
                     self.state = GameState::ItemOverview;
                 }
+                #[cfg(not(target_arch = "wasm32"))]
                 MenuOption::Exit => {
                     std::process::exit(0);
                 }
@@ -209,8 +245,8 @@ impl Game {
         }
     }
 
-    fn update_settings(&mut self) {
-        if is_key_pressed(KeyCode::Escape) {
+    fn update_settings(&mut self, press: Option<Vec2>) {
+        if press.is_some_and(draw::back_at) || is_key_pressed(KeyCode::Escape) {
             self.state = GameState::Menu;
             return;
         }
@@ -223,9 +259,14 @@ impl Game {
             self.ui.settings_menu.select_previous();
         }
 
+        let tapped = press.and_then(draw::setting_at);
+        if let Some(option) = tapped {
+            self.ui.settings_menu.selected_option = option;
+        }
         let selected_option = self.ui.settings_menu.selected_option();
         let select_previous = is_key_pressed(KeyCode::Left);
-        let select_next = is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Enter);
+        let select_next =
+            tapped.is_some() || is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Enter);
 
         if select_previous {
             self.settings.select_previous_value(selected_option);
@@ -246,10 +287,14 @@ impl Game {
         }
     }
 
-    fn update_item_overview(&mut self) {
-        if is_key_pressed(KeyCode::Escape) {
+    fn update_item_overview(&mut self, press: Option<Vec2>) {
+        if press.is_some_and(draw::back_at) || is_key_pressed(KeyCode::Escape) {
             self.state = GameState::Menu;
             return;
+        }
+
+        if let Some(index) = press.and_then(draw::item_at) {
+            self.ui.gallery.selected_index = index;
         }
 
         if is_key_pressed(KeyCode::Left) {
@@ -269,46 +314,40 @@ impl Game {
         }
     }
 
-    fn update_pause(&mut self) {
-        if is_key_pressed(KeyCode::P) {
-            self.state = GameState::Playing;
-        }
-    }
-
-    fn update_finished_game(&mut self) {
-        if is_key_pressed(KeyCode::Space) {
-            self.reset();
-        }
-    }
-
     pub fn draw(&self) {
         match self.state {
             GameState::Menu => {
-                set_default_camera();
+                draw::set_ui_camera();
                 draw_menu(self.ui.main_menu.selected_option());
             }
             GameState::ItemOverview => {
-                set_default_camera();
+                draw::set_ui_camera();
                 draw_item_overview(&self.ui.gallery, &self.textures);
             }
             GameState::Settings => {
-                set_default_camera();
+                draw::set_ui_camera();
                 draw_settings(&self.ui.settings_menu, &self.settings);
             }
-            GameState::Playing => self.draw_playing(),
+            GameState::Playing => {
+                self.draw_playing();
+                if self.pointer_controls {
+                    set_default_camera();
+                    draw::draw_pause_button();
+                }
+            }
             GameState::Pause => {
                 self.draw_playing();
-                set_default_camera();
+                draw::set_ui_camera();
                 draw_pause();
             }
             GameState::GameOver => {
                 self.draw_playing();
-                set_default_camera();
+                draw::set_ui_camera();
                 draw_game_over();
             }
             GameState::GameWon => {
                 self.draw_playing();
-                set_default_camera();
+                draw::set_ui_camera();
                 draw_game_won();
             }
         }
@@ -359,10 +398,18 @@ impl Game {
     fn handle_input(&mut self) {
         let beer_fountain_active = self.timers.beer_fountain_end_time > get_time();
         let previous_x = self.entities.player.x;
+        if self.dragging && touches().iter().any(|t| t.phase == TouchPhase::Cancelled) {
+            self.dragging = false;
+        }
+        let released = self.dragging && is_mouse_button_released(MouseButton::Left);
+        self.dragging &= is_mouse_button_down(MouseButton::Left);
 
         {
             let player = &mut self.entities.player;
 
+            if self.dragging {
+                player.x = draw::paddle_target(mouse_position().0) - player.width / 2.;
+            }
             if is_key_down(KeyCode::Left) {
                 player.x -= PADDLE_MOVE_DELTA;
                 player.clamp_side_boundary_inside_world(beer_fountain_active);
@@ -377,7 +424,7 @@ impl Game {
             player.velocity_x = player.x - previous_x;
         }
 
-        if is_key_pressed(KeyCode::Space) {
+        if released || is_key_pressed(KeyCode::Space) {
             release_sticky_balls(self);
         }
     }

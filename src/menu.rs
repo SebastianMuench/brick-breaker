@@ -7,11 +7,15 @@ pub enum MenuOption {
     Play,
     Settings,
     ItemOverview,
+    #[cfg(not(target_arch = "wasm32"))]
     Exit,
 }
 
 impl MenuOption {
     // it seems you cannot iterate over enum variants in rust, so we need to define this manually
+    #[cfg(target_arch = "wasm32")]
+    pub const ALL: [Self; 3] = [Self::Play, Self::Settings, Self::ItemOverview];
+    #[cfg(not(target_arch = "wasm32"))]
     pub const ALL: [Self; 4] = [Self::Play, Self::Settings, Self::ItemOverview, Self::Exit];
 
     pub fn label(self) -> &'static str {
@@ -19,27 +23,14 @@ impl MenuOption {
             MenuOption::Play => "Play",
             MenuOption::Settings => "Settings",
             MenuOption::ItemOverview => "Item Overview",
+            #[cfg(not(target_arch = "wasm32"))]
             MenuOption::Exit => "Exit",
         }
     }
 
-    // this way we don't need to track index or some stuff like this - i kinda like it
-    pub fn next(&self) -> Self {
-        match self {
-            MenuOption::Play => MenuOption::Settings,
-            MenuOption::Settings => MenuOption::ItemOverview,
-            MenuOption::ItemOverview => MenuOption::Exit,
-            MenuOption::Exit => MenuOption::Play,
-        }
-    }
-
-    pub fn previous(&self) -> Self {
-        match self {
-            MenuOption::Play => MenuOption::Exit,
-            MenuOption::Settings => MenuOption::Play,
-            MenuOption::ItemOverview => MenuOption::Settings,
-            MenuOption::Exit => MenuOption::ItemOverview,
-        }
+    fn offset(self, delta: usize) -> Self {
+        let index = Self::ALL.iter().position(|&item| item == self).unwrap();
+        Self::ALL[(index + delta) % Self::ALL.len()]
     }
 }
 
@@ -79,7 +70,7 @@ pub const POWER_UP_CATALOG: [ItemInfo; 7] = [
     ItemInfo {
         power_up: PowerUp::StickyPaddle,
         name: "Sticky Paddle",
-        description: "Catches balls on the paddle. Press Space to release them.",
+        description: "Catches balls on the paddle. Lift finger or press Space.",
     },
     ItemInfo {
         power_up: PowerUp::Grill,
@@ -90,7 +81,7 @@ pub const POWER_UP_CATALOG: [ItemInfo; 7] = [
 
 #[derive(Clone)]
 pub struct MainMenuState {
-    selected_option: MenuOption,
+    pub(crate) selected_option: MenuOption,
 }
 
 impl Default for MainMenuState {
@@ -107,17 +98,17 @@ impl MainMenuState {
     }
 
     pub fn select_next(&mut self) {
-        self.selected_option = self.selected_option.next();
+        self.selected_option = self.selected_option.offset(1);
     }
 
     pub fn select_previous(&mut self) {
-        self.selected_option = self.selected_option.previous();
+        self.selected_option = self.selected_option.offset(MenuOption::ALL.len() - 1);
     }
 }
 
 #[derive(Clone, Default)]
 pub struct GalleryState {
-    selected_index: usize,
+    pub(crate) selected_index: usize,
 }
 
 impl GalleryState {

@@ -120,7 +120,7 @@ impl GameSettings {
 
 #[derive(Clone)]
 pub struct SettingsMenuState {
-    selected_option: SettingOption,
+    pub(crate) selected_option: SettingOption,
 }
 
 impl Default for SettingsMenuState {
