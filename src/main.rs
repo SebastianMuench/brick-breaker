@@ -10,6 +10,7 @@ mod menu;
 mod settings;
 mod state;
 mod system;
+mod toast;
 
 pub const BLOCKS_W: usize = 10;
 pub const BLOCKS_H: usize = 10;

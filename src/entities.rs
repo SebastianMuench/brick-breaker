@@ -334,6 +334,8 @@ impl Block {
             Some(PowerUp::StickyPaddle)
         } else if random_value < drop_chance * 7 {
             Some(PowerUp::Grill)
+        } else if random_value < drop_chance * 8 {
+            Some(PowerUp::Cowbell)
         } else {
             None
         }
@@ -349,6 +351,7 @@ pub enum PowerUp {
     BeerFountain,
     StickyPaddle,
     Grill,
+    Cowbell,
 }
 
 #[derive(Clone, Copy)]

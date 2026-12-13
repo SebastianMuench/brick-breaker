@@ -1,4 +1,5 @@
 mod gameplay;
+mod toast;
 mod ui;
 
 pub use gameplay::{draw_game, paddle_target, set_game_camera};

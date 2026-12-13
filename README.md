@@ -23,11 +23,11 @@ references of my friend group.
 - [x] add a menu
 - [ ] improve bear fountain animation
 - [ ] more power ups
-  - [ ] bell (sound wave type effect)
+  - [x] cowbell (Yachter toast that knocks balls upward)
   - [ ] fliesentisch (wichtig! not sure what this should do yet)
   - [ ] beamer
   - [ ] pool
-  - [ ] partybox 300
+  - [ ] partybox 300 (sound wave idea)
 
 ## Levels
 

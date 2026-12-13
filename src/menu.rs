@@ -41,7 +41,7 @@ pub struct ItemInfo {
     pub description: &'static str,
 }
 
-pub const POWER_UP_CATALOG: [ItemInfo; 7] = [
+pub const POWER_UP_CATALOG: [ItemInfo; 8] = [
     ItemInfo {
         power_up: PowerUp::ExtraBall,
         name: "Extra Ball",
@@ -76,6 +76,11 @@ pub const POWER_UP_CATALOG: [ItemInfo; 7] = [
         power_up: PowerUp::Grill,
         name: "Grill",
         description: "Fires up the blocks and turns them into hot charcoal.",
+    },
+    ItemInfo {
+        power_up: PowerUp::Cowbell,
+        name: "Cowbell",
+        description: "Skall! Three Yachter toasts knock balls upward.",
     },
 ];
 
@@ -170,8 +175,8 @@ mod tests {
         gallery.move_down();
         assert_eq!(gallery.selected_index(), 4);
 
-        gallery.move_down();
         gallery.move_right();
+        gallery.move_down();
         gallery.move_right();
         assert_eq!(gallery.selected_index(), 5);
     }
@@ -185,7 +190,8 @@ mod tests {
         assert_eq!(gallery.selected_index(), 6);
 
         gallery.move_right();
+        gallery.move_right();
         gallery.move_down();
-        assert_eq!(gallery.selected_index(), 6);
+        assert_eq!(gallery.selected_index(), 7);
     }
 }

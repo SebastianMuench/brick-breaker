@@ -41,39 +41,6 @@ pub fn draw_game(game: &Game) {
     );
     draw_player(game, color);
 
-    for ball in game.entities.balls.iter() {
-        match ball.ball_effect {
-            BallEffect::Normal => {
-                draw_texture_ex(
-                    &game.textures.ball,
-                    ball.x - ball.radius,
-                    ball.y - ball.radius,
-                    color,
-                    DrawTextureParams {
-                        dest_size: Some(Vec2::new(ball.radius * 2.0, ball.radius * 2.0)),
-                        ..Default::default()
-                    },
-                );
-            }
-            BallEffect::Fire { animation, .. } => {
-                let fire_ball_effect_texture = &game.textures.fire_ball_effects[animation.frame];
-                let effect_size = ball.radius * 2.0 * FIRE_BALL_EFFECT_SCALE;
-                let effect_offset = effect_size / 2.0;
-
-                draw_texture_ex(
-                    fire_ball_effect_texture,
-                    ball.x - effect_offset,
-                    ball.y - effect_offset,
-                    color,
-                    DrawTextureParams {
-                        dest_size: Some(Vec2::new(effect_size, effect_size)),
-                        ..Default::default()
-                    },
-                );
-            }
-        }
-    }
-
     for (j, row) in game.entities.blocks.iter().enumerate().take(BLOCKS_H) {
         for (i, block) in row.iter().enumerate().take(BLOCKS_W) {
             if block.hits_left > 0 {
@@ -138,6 +105,48 @@ pub fn draw_game(game: &Game) {
                         draw_rectangle(left + mark as f32 * 8. + 2., top + 2., 4., 4., WHITE);
                     }
                 }
+            }
+        }
+    }
+
+    if let Some((time, caption)) = game
+        .timers
+        .toast
+        .as_ref()
+        .and_then(|toast| toast.current_sweep())
+    {
+        super::toast::draw_toast(&game.textures.toast_sheet, time, caption);
+    }
+
+    for ball in game.entities.balls.iter() {
+        match ball.ball_effect {
+            BallEffect::Normal => {
+                draw_texture_ex(
+                    &game.textures.ball,
+                    ball.x - ball.radius,
+                    ball.y - ball.radius,
+                    color,
+                    DrawTextureParams {
+                        dest_size: Some(Vec2::new(ball.radius * 2.0, ball.radius * 2.0)),
+                        ..Default::default()
+                    },
+                );
+            }
+            BallEffect::Fire { animation, .. } => {
+                let fire_ball_effect_texture = &game.textures.fire_ball_effects[animation.frame];
+                let effect_size = ball.radius * 2.0 * FIRE_BALL_EFFECT_SCALE;
+                let effect_offset = effect_size / 2.0;
+
+                draw_texture_ex(
+                    fire_ball_effect_texture,
+                    ball.x - effect_offset,
+                    ball.y - effect_offset,
+                    color,
+                    DrawTextureParams {
+                        dest_size: Some(Vec2::new(effect_size, effect_size)),
+                        ..Default::default()
+                    },
+                );
             }
         }
     }

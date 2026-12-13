@@ -10,6 +10,7 @@ use crate::{
     settings::{GameSettings, SettingOption},
     state::GameState::{self, Menu},
     system::*,
+    toast::{DURATION, Toast},
 };
 
 use macroquad::{
@@ -76,6 +77,8 @@ pub struct GameTextures {
     pub beer_fountain_splash: Texture2D,
     pub upright_beer_bottle: Texture2D,
     pub sticky_paddle_power_up: Texture2D,
+    pub cowbell: Texture2D,
+    pub toast_sheet: Texture2D,
     pub grill_power_up: Texture2D,
     pub charcoal_block_sheet: Texture2D,
 }
@@ -109,6 +112,8 @@ impl GameTextures {
             sticky_paddle_power_up: load_texture("assets/camel-balls-power-up.png")
                 .await
                 .unwrap(),
+            cowbell: load_texture("assets/cowbell-power-up.png").await.unwrap(),
+            toast_sheet: load_texture("assets/yachter-toast.png").await.unwrap(),
             grill_power_up: load_texture("assets/grill-power-up.png").await.unwrap(),
             charcoal_block_sheet: load_texture("assets/charcoal-block-sheet.png")
                 .await
@@ -124,6 +129,7 @@ impl GameTextures {
             PowerUp::FireBall => &self.fire_ball_power_up,
             PowerUp::BeerFountain => &self.beer_fountain_splash,
             PowerUp::StickyPaddle => &self.sticky_paddle_power_up,
+            PowerUp::Cowbell => &self.cowbell,
             PowerUp::Grill => &self.grill_power_up,
         }
     }
@@ -136,6 +142,7 @@ pub struct GameTimers {
     pub beer_fountain_end_time: f64,
     pub beer_fountain_splash_end_time: f64,
     pub grill_end_time: f64,
+    pub toast: Option<Toast>,
 }
 
 impl GameTimers {
@@ -146,6 +153,7 @@ impl GameTimers {
             beer_fountain_end_time: 0.0,
             beer_fountain_splash_end_time: 0.0,
             grill_end_time: 0.0,
+            toast: None,
         }
     }
 }
@@ -397,6 +405,12 @@ impl Game {
         update_held_ball_positions(self);
         update_ball_previous_position(self);
         update_ball_position(self);
+        if let Some(toast) = &mut self.timers.toast {
+            toast.advance(macroquad::time::get_frame_time(), &mut self.entities.balls);
+            if toast.elapsed >= DURATION {
+                self.timers.toast = None;
+            }
+        }
         check_ball_out_of_bounds(self);
         increase_speed(self, SPEED_MULTIPLYER);
     }

@@ -101,7 +101,7 @@ fn spawn_falling_power_up(
             power_up,
             velocity_y,
         },
-        PowerUp::BeerFountain | PowerUp::Grill => {
+        PowerUp::BeerFountain | PowerUp::Grill | PowerUp::Cowbell => {
             let size = block_rect.width * 0.8;
             FallingPowerUp {
                 x: center_x - size / 2.0,
