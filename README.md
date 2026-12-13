@@ -27,7 +27,7 @@ references of my friend group.
   - [ ] fliesentisch (wichtig! not sure what this should do yet)
   - [ ] beamer
   - [ ] pool
-  - [ ] partybox 300 (sound wave idea)
+  - [x] JBL PartyBox 300 (alternating bass waves briefly slow balls on contact)
 
 ## Levels
 

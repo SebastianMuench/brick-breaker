@@ -7,6 +7,7 @@ mod entities;
 mod game;
 mod levels;
 mod menu;
+mod partybox;
 mod settings;
 mod state;
 mod system;

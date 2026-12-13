@@ -9,6 +9,7 @@ use macroquad::{
 };
 
 use crate::{
+    entities::PowerUp,
     game::GameTextures,
     menu::{GALLERY_COLUMNS, GalleryState, ItemInfo, MenuOption, POWER_UP_CATALOG},
     settings::{GameSettings, SettingOption, SettingsMenuState},
@@ -402,16 +403,28 @@ fn draw_gallery_card(
     let icon_size = (height * 0.58).min(layout.card_width * 0.52);
     let icon_x = x + (layout.card_width - icon_size) / 2.0;
 
-    draw_texture_ex(
-        textures.power_up(item.power_up),
-        icon_x,
-        y + height * 0.08,
-        WHITE,
-        DrawTextureParams {
-            dest_size: Some(Vec2::new(icon_size, icon_size)),
-            ..Default::default()
-        },
-    );
+    if matches!(item.power_up, PowerUp::PartyBox) {
+        super::partybox::draw_speaker(
+            &textures.partybox,
+            Vec2::new(
+                x + layout.card_width / 2.,
+                y + height * 0.08 + icon_size / 2.,
+            ),
+            icon_size,
+            macroquad::time::get_time() as f32,
+        );
+    } else {
+        draw_texture_ex(
+            textures.power_up(item.power_up),
+            icon_x,
+            y + height * 0.08,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(Vec2::new(icon_size, icon_size)),
+                ..Default::default()
+            },
+        );
+    }
     draw_text(
         item.name,
         x + (layout.card_width - label_dimensions.width) / 2.0,

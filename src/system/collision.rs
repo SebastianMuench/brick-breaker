@@ -101,6 +101,14 @@ fn spawn_falling_power_up(
             power_up,
             velocity_y,
         },
+        PowerUp::PartyBox => FallingPowerUp {
+            x: center_x - 14.,
+            y: center_y - 28.,
+            width: 28.,
+            height: 56.,
+            power_up,
+            velocity_y,
+        },
         PowerUp::BeerFountain | PowerUp::Grill | PowerUp::Cowbell => {
             let size = block_rect.width * 0.8;
             FallingPowerUp {
@@ -318,6 +326,7 @@ mod tests {
             velocity_x,
             velocity_y,
             ball_effect: BallEffect::Normal,
+            slow_remaining: 0.,
             held_by_paddle: None,
         }
     }

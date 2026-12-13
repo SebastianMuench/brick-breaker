@@ -242,6 +242,7 @@ pub struct Ball {
     pub velocity_x: f32,
     pub velocity_y: f32,
     pub ball_effect: BallEffect,
+    pub slow_remaining: f32,
     pub held_by_paddle: Option<HeldBall>,
 }
 
@@ -261,6 +262,7 @@ impl Ball {
             velocity_x: speed * angle.cos(),
             velocity_y: speed * angle.sin(),
             ball_effect: BallEffect::Normal,
+            slow_remaining: 0.,
             held_by_paddle: None,
         }
     }
@@ -336,6 +338,8 @@ impl Block {
             Some(PowerUp::Grill)
         } else if random_value < drop_chance * 8 {
             Some(PowerUp::Cowbell)
+        } else if random_value < drop_chance * 9 {
+            Some(PowerUp::PartyBox)
         } else {
             None
         }
@@ -352,6 +356,7 @@ pub enum PowerUp {
     StickyPaddle,
     Grill,
     Cowbell,
+    PartyBox,
 }
 
 #[derive(Clone, Copy)]
@@ -467,6 +472,7 @@ mod tests {
             velocity_x: 0.4,
             velocity_y: 0.8,
             ball_effect: BallEffect::Normal,
+            slow_remaining: 0.,
             held_by_paddle: None,
         };
         let first_hitbox = Rect {

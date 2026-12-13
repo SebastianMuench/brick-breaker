@@ -83,6 +83,7 @@ fn apply_collected_power_up(
                     expires_at: get_time() + 30.0,
                 });
         }
+        PowerUp::PartyBox => game.timers.partybox = Some(Default::default()),
         PowerUp::Cowbell => game.timers.toast = Some(Default::default()),
         PowerUp::Grill => {
             game.timers.grill_end_time = get_time() + GRILL_DURATION_SECONDS;

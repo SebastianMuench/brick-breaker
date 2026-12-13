@@ -1,4 +1,5 @@
 mod gameplay;
+mod partybox;
 mod toast;
 mod ui;
 

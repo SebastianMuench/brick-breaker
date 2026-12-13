@@ -41,7 +41,7 @@ pub struct ItemInfo {
     pub description: &'static str,
 }
 
-pub const POWER_UP_CATALOG: [ItemInfo; 8] = [
+pub const POWER_UP_CATALOG: [ItemInfo; 9] = [
     ItemInfo {
         power_up: PowerUp::ExtraBall,
         name: "Extra Ball",
@@ -81,6 +81,11 @@ pub const POWER_UP_CATALOG: [ItemInfo; 8] = [
         power_up: PowerUp::Cowbell,
         name: "Cowbell",
         description: "Skall! Three Yachter toasts knock balls upward.",
+    },
+    ItemInfo {
+        power_up: PowerUp::PartyBox,
+        name: "JBL PartyBox 300",
+        description: "Eight bass waves briefly slow the balls they touch.",
     },
 ];
 
@@ -178,11 +183,11 @@ mod tests {
         gallery.move_right();
         gallery.move_down();
         gallery.move_right();
-        assert_eq!(gallery.selected_index(), 5);
+        assert_eq!(gallery.selected_index(), 8);
     }
 
     #[test]
-    fn gallery_can_reach_the_last_partial_row() {
+    fn gallery_can_reach_the_partybox() {
         let mut gallery = GalleryState::default();
 
         gallery.move_down();
@@ -192,6 +197,9 @@ mod tests {
         gallery.move_right();
         gallery.move_right();
         gallery.move_down();
-        assert_eq!(gallery.selected_index(), 7);
+        assert!(matches!(
+            gallery.selected_item().power_up,
+            PowerUp::PartyBox
+        ));
     }
 }

@@ -13,7 +13,7 @@ use crate::{
     BLOCKS_H, BLOCKS_W, WORLD_H, WORLD_W,
     entities::{
         BEER_FOUNTAIN_FRAME_COUNT, BEER_FOUNTAIN_FRAME_TIME, BallEffect,
-        CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, FallingPowerUp,
+        CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, FallingPowerUp, PowerUp,
     },
     game::Game,
 };
@@ -109,6 +109,10 @@ pub fn draw_game(game: &Game) {
         }
     }
 
+    if let Some(effect) = &game.timers.partybox {
+        super::partybox::draw_partybox(&game.textures.partybox, effect);
+    }
+
     if let Some((time, caption)) = game
         .timers
         .toast
@@ -119,6 +123,16 @@ pub fn draw_game(game: &Game) {
     }
 
     for ball in game.entities.balls.iter() {
+        if ball.slow_remaining > 0. && !ball.is_held() {
+            let alpha = (ball.slow_remaining * 6.).min(1.);
+            macroquad::shapes::draw_circle_lines(
+                ball.x,
+                ball.y,
+                ball.radius + 3.,
+                1.8,
+                Color::new(0.25, 0.95, 1., alpha),
+            );
+        }
         match ball.ball_effect {
             BallEffect::Normal => {
                 draw_texture_ex(
@@ -178,6 +192,14 @@ fn draw_player(game: &Game, color: Color) {
 
 fn draw_power_up(game: &Game, power_up: &FallingPowerUp, color: Color) {
     let texture = game.textures.power_up(power_up.power_up);
+    if matches!(power_up.power_up, PowerUp::PartyBox) {
+        let center = vec2(
+            power_up.x + power_up.width / 2.,
+            power_up.y + power_up.height / 2.,
+        );
+        super::partybox::draw_speaker(texture, center, power_up.height, get_time() as f32);
+        return;
+    }
 
     draw_texture_ex(
         texture,

@@ -7,6 +7,7 @@ use crate::{
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
     levels::{Board, LEVEL_COUNT, new_board},
     menu::{MenuOption, UiState},
+    partybox::PartyBox,
     settings::{GameSettings, SettingOption},
     state::GameState::{self, Menu},
     system::*,
@@ -77,6 +78,7 @@ pub struct GameTextures {
     pub beer_fountain_splash: Texture2D,
     pub upright_beer_bottle: Texture2D,
     pub sticky_paddle_power_up: Texture2D,
+    pub partybox: Texture2D,
     pub cowbell: Texture2D,
     pub toast_sheet: Texture2D,
     pub grill_power_up: Texture2D,
@@ -112,6 +114,7 @@ impl GameTextures {
             sticky_paddle_power_up: load_texture("assets/camel-balls-power-up.png")
                 .await
                 .unwrap(),
+            partybox: load_texture("assets/partybox-300.png").await.unwrap(),
             cowbell: load_texture("assets/cowbell-power-up.png").await.unwrap(),
             toast_sheet: load_texture("assets/yachter-toast.png").await.unwrap(),
             grill_power_up: load_texture("assets/grill-power-up.png").await.unwrap(),
@@ -129,6 +132,7 @@ impl GameTextures {
             PowerUp::FireBall => &self.fire_ball_power_up,
             PowerUp::BeerFountain => &self.beer_fountain_splash,
             PowerUp::StickyPaddle => &self.sticky_paddle_power_up,
+            PowerUp::PartyBox => &self.partybox,
             PowerUp::Cowbell => &self.cowbell,
             PowerUp::Grill => &self.grill_power_up,
         }
@@ -143,6 +147,7 @@ pub struct GameTimers {
     pub beer_fountain_splash_end_time: f64,
     pub grill_end_time: f64,
     pub toast: Option<Toast>,
+    pub partybox: Option<PartyBox>,
 }
 
 impl GameTimers {
@@ -154,6 +159,7 @@ impl GameTimers {
             beer_fountain_splash_end_time: 0.0,
             grill_end_time: 0.0,
             toast: None,
+            partybox: None,
         }
     }
 }
@@ -404,9 +410,16 @@ impl Game {
             .clamp_side_boundary_inside_world(self.timers.beer_fountain_end_time > 0.0);
         update_held_ball_positions(self);
         update_ball_previous_position(self);
-        update_ball_position(self);
+        let dt = macroquad::time::get_frame_time();
+        update_ball_position(&mut self.entities.balls, dt);
+        if let Some(partybox) = &mut self.timers.partybox {
+            partybox.advance(dt, &mut self.entities.balls);
+            if partybox.finished() {
+                self.timers.partybox = None;
+            }
+        }
         if let Some(toast) = &mut self.timers.toast {
-            toast.advance(macroquad::time::get_frame_time(), &mut self.entities.balls);
+            toast.advance(dt, &mut self.entities.balls);
             if toast.elapsed >= DURATION {
                 self.timers.toast = None;
             }
