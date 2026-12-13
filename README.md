@@ -15,11 +15,13 @@ references of my friend group.
 - [x] implement a power up that let's the beer bottle rotate and
       'shoot' a stream that pushes balls up
 - [ ] rebalance power ups (either max amount or way lower drop chance) - this will be ongoing
+- [ ] Nice Game Won/Lost Screens
 - [ ] stylized background
 - [x] handling the paddle height scaling
 - [x] three progressively harder levels
 - [x] multi-hit bricks
 - [x] add a menu
+- [ ] improve bear fountain animation
 - [ ] more power ups
   - [ ] bell (sound wave type effect)
   - [ ] fliesentisch (wichtig! not sure what this should do yet)
@@ -64,13 +66,13 @@ For example, add this after the desktop iframe styles in the parent page.
 
 ```css
 @media (pointer: coarse) {
-    .arcade iframe {
-        width: 100vw;
-        height: 76dvh;
-    }
+  .arcade iframe {
+    width: 100vw;
+    height: 76dvh;
+  }
 
-    .arcade-keys {
-        display: none;
-    }
+  .arcade-keys {
+    display: none;
+  }
 }
 ```
