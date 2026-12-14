@@ -41,7 +41,7 @@ pub struct ItemInfo {
     pub description: &'static str,
 }
 
-pub const POWER_UP_CATALOG: [ItemInfo; 11] = [
+pub const POWER_UP_CATALOG: [ItemInfo; 12] = [
     ItemInfo {
         power_up: PowerUp::ExtraBall,
         name: "Extra Ball",
@@ -96,6 +96,11 @@ pub const POWER_UP_CATALOG: [ItemInfo; 11] = [
         power_up: PowerUp::Beamer,
         name: "Beamer",
         description: "Mirrors balls for 12s. Only catch the real ones.",
+    },
+    ItemInfo {
+        power_up: PowerUp::Kenner,
+        name: "KENNER!",
+        description: "Wer sieht noch was? KENNER! Takes over your paddle.",
     },
 ];
 
@@ -167,8 +172,25 @@ impl GalleryState {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum ResultAction {
+    #[default]
+    Play,
+    Menu,
+}
+
+impl ResultAction {
+    pub fn toggle(&mut self) {
+        *self = match self {
+            Self::Play => Self::Menu,
+            Self::Menu => Self::Play,
+        };
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct UiState {
+    pub result: ResultAction,
     pub main_menu: MainMenuState,
     pub gallery: GalleryState,
     pub settings_menu: SettingsMenuState,
@@ -208,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn gallery_can_reach_the_partybox() {
+    fn gallery_can_reach_the_partybox_and_kenner() {
         let mut gallery = GalleryState::default();
 
         gallery.move_down();
@@ -217,10 +239,11 @@ mod tests {
 
         gallery.move_right();
         gallery.move_right();
-        gallery.move_down();
         assert!(matches!(
             gallery.selected_item().power_up,
             PowerUp::PartyBox
         ));
+        gallery.move_down();
+        assert!(matches!(gallery.selected_item().power_up, PowerUp::Kenner));
     }
 }

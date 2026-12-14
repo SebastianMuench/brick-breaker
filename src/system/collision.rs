@@ -163,7 +163,7 @@ fn spawn_falling_power_up(
             power_up,
             velocity_y,
         },
-        PowerUp::BeerFountain | PowerUp::Grill | PowerUp::Cowbell => {
+        PowerUp::BeerFountain | PowerUp::Grill | PowerUp::Cowbell | PowerUp::Kenner => {
             let size = block_rect.width * 0.8;
             FallingPowerUp {
                 x: center_x - size / 2.0,
@@ -388,8 +388,8 @@ mod tests {
 
     fn reinforced_board() -> GameEntities {
         use crate::entities::Block;
-        let mut entities = GameEntities::new(0, 0);
-        entities.blocks = [[Block::new(0, 0); BLOCKS_W]; BLOCKS_H];
+        let mut entities = GameEntities::new(0, 0, &[]);
+        entities.blocks = [[Block::new(0, 0, &[]); BLOCKS_W]; BLOCKS_H];
         entities.blocks[0][0] = Block {
             hits_left: 3,
             power_up: Some(PowerUp::Grill),

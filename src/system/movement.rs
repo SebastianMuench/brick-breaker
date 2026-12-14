@@ -22,6 +22,10 @@ fn scale_ball_speed(ball: &mut Ball, speed_multiplier: f32) {
 }
 
 pub fn check_ball_out_of_bounds(game: &mut Game) {
+    if game.timers.kenner.is_some() {
+        crate::kenner::bounce_at_bottom(&mut game.entities.balls);
+        return;
+    }
     game.entities
         .balls
         .retain(|ball| ball.is_held() || ball.y - ball.radius <= WORLD_H);

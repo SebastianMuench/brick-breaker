@@ -1,11 +1,5 @@
-use crate::{game::GameEntities, levels::LEVEL_COUNT};
+use crate::{game::GameEntities, levels::LEVEL_COUNT, menu::ResultAction};
 use macroquad::prelude::*;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Action {
-    Play,
-    Menu,
-}
 
 const PLAY: Rect = Rect::new(-138., 61., 276., 52.);
 const MENU: Rect = Rect::new(-138., 130., 276., 52.);
@@ -28,12 +22,12 @@ fn camera(view: Rect) -> Camera2D {
     }
 }
 
-pub fn action_at(point: Vec2) -> Option<Action> {
+pub fn action_at(point: Vec2) -> Option<ResultAction> {
     let p = camera(viewport()).screen_to_world(point);
     if PLAY.contains(p) {
-        Some(Action::Play)
+        Some(ResultAction::Play)
     } else if MENU.contains(p) {
-        Some(Action::Menu)
+        Some(ResultAction::Menu)
     } else {
         None
     }
@@ -143,12 +137,14 @@ fn button(
         3.,
         Color::new(1., 1., 1., 0.22),
     );
-    draw_rectangle(53., mid - 12., 68., 24., Color::new(0., 0., 0., 0.14));
+    if !key.is_empty() {
+        draw_rectangle(53., mid - 12., 68., 24., Color::new(0., 0., 0., 0.14));
+        label(key, 87., mid, 19, text);
+    }
     label(title, -39., mid, 27, text);
-    label(key, 87., mid, 19, text);
 }
 
-pub fn draw_result(entities: &GameEntities, won: bool) {
+pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
     let view = viewport();
     set_camera(&camera(view));
     clear_background(NIGHT);
@@ -198,22 +194,45 @@ pub fn draw_result(entities: &GameEntities, won: bool) {
     };
     label(&summary, 0., 20., 23, WHITE);
     let hovered = action_at(mouse_position().into());
+    let focus = match selected {
+        ResultAction::Play => PLAY,
+        ResultAction::Menu => MENU,
+    };
+    let mid = focus.y + focus.h / 2.;
+    for i in 0..4 {
+        let step = i as f32 * 4.;
+        draw_rectangle(
+            focus.x - 26. + step,
+            mid - 14. + step,
+            4.,
+            28. - 2. * step,
+            WHITE,
+        );
+    }
     button(
         PLAY,
         action,
-        "SPACE",
+        if selected == ResultAction::Play {
+            "ENTER"
+        } else {
+            ""
+        },
         accent,
         shadow,
         INK,
-        hovered == Some(Action::Play),
+        hovered == Some(ResultAction::Play),
     );
     button(
         MENU,
         "Main menu",
-        "ESC",
+        if selected == ResultAction::Menu {
+            "ENTER"
+        } else {
+            "ESC"
+        },
         color_u8!(51, 57, 90, 255),
         BLACK,
         WHITE,
-        hovered == Some(Action::Menu),
+        hovered == Some(ResultAction::Menu),
     );
 }

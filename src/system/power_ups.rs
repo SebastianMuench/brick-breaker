@@ -81,13 +81,15 @@ fn apply_collected_power_up(
                     expires_at: get_time() + 30.0,
                 });
         }
+        PowerUp::Kenner => game.timers.kenner = Some(Default::default()),
         PowerUp::Beamer => game.timers.beamer_remaining = 12.,
         PowerUp::Pool => game.timers.pool.get_or_insert_default().refresh(),
         PowerUp::PartyBox => game.timers.partybox = Some(Default::default()),
         PowerUp::Cowbell => game.timers.toast = Some(Default::default()),
         PowerUp::Grill => {
             game.timers.grill_end_time = get_time() + GRILL_DURATION_SECONDS;
-            game.entities.recalculate_power_ups(10);
+            game.entities
+                .recalculate_power_ups(10, &game.settings.enabled_items);
         }
     }
 }
@@ -109,8 +111,10 @@ pub fn update_beer_fountain(game: &mut Game) {
 pub fn update_grill(game: &mut Game) {
     if game.timers.grill_end_time > 0.0 && get_time() > game.timers.grill_end_time {
         game.timers.grill_end_time = 0.0;
-        game.entities
-            .recalculate_power_ups(game.settings.item_frequency.drop_chance());
+        game.entities.recalculate_power_ups(
+            game.settings.item_frequency.drop_chance(),
+            &game.settings.enabled_items,
+        );
     }
 }
 

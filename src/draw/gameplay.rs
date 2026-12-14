@@ -174,6 +174,9 @@ pub fn draw_game(game: &Game) {
     for power_up in game.entities.falling_power_ups.iter() {
         draw_power_up(game, power_up, color);
     }
+    if let Some(effect) = &game.timers.kenner {
+        super::kenner::draw_kenner(game, effect.elapsed);
+    }
 }
 
 fn draw_player(game: &Game, color: Color) {

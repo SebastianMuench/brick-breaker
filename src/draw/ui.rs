@@ -251,9 +251,15 @@ impl GalleryLayout {
     }
 }
 
-pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures) {
+pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabled: &[PowerUp]) {
     let layout = GalleryLayout::new(ui_width(), ui_height());
 
+    // Cache labels before drawing so a growing font atlas cannot invalidate
+    // earlier cards in the same WebGL frame.
+    for item in POWER_UP_CATALOG {
+        measure_text(item.name, None, GALLERY_ITEM_FONT_SIZE, 1.);
+    }
+    measure_text("ON OFF", None, GALLERY_HINT_FONT_SIZE, 1.);
     draw_gallery_title(&layout);
 
     for (index, item) in POWER_UP_CATALOG.iter().enumerate() {
@@ -262,6 +268,7 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures) {
             index,
             item,
             index == gallery.selected_index(),
+            enabled.contains(&item.power_up),
             textures,
         );
     }
@@ -362,6 +369,7 @@ fn draw_gallery_card(
     index: usize,
     item: &ItemInfo,
     selected: bool,
+    enabled: bool,
     textures: &GameTextures,
 ) {
     let Rect {
@@ -427,6 +435,26 @@ fn draw_gallery_card(
             },
         );
     }
+    if !enabled {
+        draw_rectangle(
+            x + 3.,
+            y + 3.,
+            layout.card_width - 6.,
+            height - 6.,
+            Color::new(0., 0., 0., 0.66),
+        );
+    }
+    draw_text(
+        if enabled { "ON" } else { "OFF" },
+        x + 7.,
+        y + 20.,
+        GALLERY_HINT_FONT_SIZE as f32,
+        if enabled {
+            Color::from_rgba(104, 235, 173, 255)
+        } else {
+            Color::from_rgba(255, 123, 118, 255)
+        },
+    );
     draw_text(
         item.name,
         x + (layout.card_width - label_dimensions.width) / 2.0,
@@ -472,7 +500,7 @@ fn draw_item_description(layout: &GalleryLayout, item: &ItemInfo) {
 }
 
 fn draw_gallery_hint(layout: &GalleryLayout) {
-    let hint = "Tap an item    |    Tap here or Esc to go back";
+    let hint = "Tap or Space to toggle    |    Tap here or Esc to go back";
     let dimensions = measure_text(hint, None, GALLERY_HINT_FONT_SIZE, 1.0);
 
     draw_text(

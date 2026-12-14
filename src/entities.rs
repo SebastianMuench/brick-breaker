@@ -302,28 +302,27 @@ pub struct Block {
 }
 
 impl Block {
-    pub fn new(hits_left: u8, drop_chance: u32) -> Self {
+    pub fn new(hits_left: u8, drop_chance: u32, items: &[PowerUp]) -> Self {
         Block {
             hits_left,
             power_up: if hits_left == 0 {
                 None
             } else {
-                Self::get_random_power_up(drop_chance)
+                Self::get_random_power_up(drop_chance, items)
             },
         }
     }
 
-    pub fn get_random_power_up(drop_chance: u32) -> Option<PowerUp> {
+    pub fn get_random_power_up(drop_chance: u32, items: &[PowerUp]) -> Option<PowerUp> {
         // Preserve the original nine-item drop odds as the catalog grows.
-        if rand::gen_range(1, 100) >= drop_chance * 9 {
+        if items.is_empty() || rand::gen_range(1, 100) >= drop_chance * 9 {
             return None;
         }
-        let items = &crate::menu::POWER_UP_CATALOG;
-        Some(items[rand::gen_range(0, items.len())].power_up)
+        Some(items[rand::gen_range(0, items.len())])
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PowerUp {
     ExtraBall,
     PaddleExpand,
@@ -336,6 +335,7 @@ pub enum PowerUp {
     PartyBox,
     Pool,
     Beamer,
+    Kenner,
 }
 
 #[derive(Clone, Copy)]

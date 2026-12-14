@@ -38,9 +38,25 @@ two and gold bricks take three. The dots show how many hits a reinforced
 brick has left. Fireballs break any brick immediately. Power-ups drop
 only when a brick breaks.
 
-Tap or press Space after each round to advance, retry the current board
-after a loss, or replay from level one after winning. Each board starts
+Tap or press Space to advance after clearing a level. On Victory or Game
+Over, use Up and Down to choose between playing again and the main menu.
+Press Enter or Space to confirm, or Esc to return to the menu. A retry
+starts the current level after a loss and level one after a win. Each board starts
 with a fresh paddle and ball. Your item frequency setting carries over.
+
+## Item Overview
+
+Tap or click a card to toggle its power-up. With a keyboard, use the arrows
+to select a card and Space or Enter to toggle it. Choices last until you
+close or reload the game. Only enabled items drop, including during Grill.
+Turning every item off stops drops. Leaving one on gives it every drop
+at the usual item frequency.
+
+## KENNER!
+
+The cup takes over the paddle for six seconds, releases sticky balls and
+bounces every missed ball back into play. The view clears for the last
+second before control returns. Catch another cup to restart the effect.
 
 ## Beamer
 
@@ -56,7 +72,7 @@ mode you can drag below the board to keep the paddle visible. Lift your
 finger to release sticky balls. Tap the pause icon in the top right, then
 tap anywhere to resume. After a round, tap to continue.
 
-Tap settings rows to cycle values or gallery cards to inspect items. Tap
+Tap settings rows to cycle values or gallery cards to toggle items. Tap
 the bottom hint to go back. Keyboard controls still work.
 
 ## Embedding the WebAssembly build

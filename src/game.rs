@@ -5,7 +5,7 @@ use crate::{
     },
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
     levels::{Board, LEVEL_COUNT, new_board},
-    menu::{MenuOption, UiState},
+    menu::{MenuOption, ResultAction, UiState},
     partybox::PartyBox,
     pool::Pool,
     settings::{GameSettings, SettingOption},
@@ -35,19 +35,19 @@ pub struct GameEntities {
 }
 
 impl GameEntities {
-    pub fn new(level: usize, drop_chance: u32) -> Self {
+    pub fn new(level: usize, drop_chance: u32, items: &[PowerUp]) -> Self {
         GameEntities {
             player: Paddle::new(),
             balls: vec![Ball::new()],
-            blocks: new_board(level, drop_chance),
+            blocks: new_board(level, drop_chance, items),
             level,
             falling_power_ups: Vec::new(),
         }
     }
 
-    pub fn recalculate_power_ups(&mut self, drop_chance: u32) {
+    pub fn recalculate_power_ups(&mut self, drop_chance: u32, items: &[PowerUp]) {
         for block in self.blocks.iter_mut().flatten().filter(|b| b.hits_left > 0) {
-            block.power_up = Block::get_random_power_up(drop_chance);
+            block.power_up = Block::get_random_power_up(drop_chance, items);
         }
     }
 
@@ -79,6 +79,8 @@ pub struct GameTextures {
     pub sticky_paddle_power_up: Texture2D,
     pub pool: Texture2D,
     pub partybox: Texture2D,
+    pub kenner: Texture2D,
+    pub kenner_puppet: Texture2D,
     pub cowbell: Texture2D,
     pub toast_sheet: Texture2D,
     pub beamer: Texture2D,
@@ -88,6 +90,10 @@ pub struct GameTextures {
 
 impl GameTextures {
     pub async fn load() -> Self {
+        let kenner = load_texture("assets/kenner-power-up.png").await.unwrap();
+        let kenner_puppet = load_texture("assets/kenner-puppet.png").await.unwrap();
+        kenner.set_filter(macroquad::texture::FilterMode::Nearest);
+        kenner_puppet.set_filter(macroquad::texture::FilterMode::Nearest);
         let beamer = load_texture("assets/beamer-power-up.png").await.unwrap();
         beamer.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
@@ -118,6 +124,8 @@ impl GameTextures {
             partybox: load_texture("assets/partybox-300.png").await.unwrap(),
             cowbell: load_texture("assets/cowbell-power-up.png").await.unwrap(),
             toast_sheet: load_texture("assets/yachter-toast.png").await.unwrap(),
+            kenner,
+            kenner_puppet,
             beamer,
             grill_power_up: load_texture("assets/grill-power-up.png").await.unwrap(),
             charcoal_block_sheet: load_texture("assets/charcoal-block-sheet.png")
@@ -136,6 +144,7 @@ impl GameTextures {
             PowerUp::StickyPaddle => &self.sticky_paddle_power_up,
             PowerUp::Pool => &self.pool,
             PowerUp::PartyBox => &self.partybox,
+            PowerUp::Kenner => &self.kenner,
             PowerUp::Cowbell => &self.cowbell,
             PowerUp::Beamer => &self.beamer,
             PowerUp::Grill => &self.grill_power_up,
@@ -149,6 +158,7 @@ pub struct GameTimers {
     pub rainbow_mode_end_time: f64,
     pub beer_fountain_end_time: f64,
     pub grill_end_time: f64,
+    pub kenner: Option<crate::kenner::Kenner>,
     pub toast: Option<Toast>,
     pub pool: Option<Pool>,
     pub beamer_remaining: f32,
@@ -162,6 +172,7 @@ impl GameTimers {
             rainbow_mode_end_time: 0.0,
             beer_fountain_end_time: 0.0,
             grill_end_time: 0.0,
+            kenner: None,
             toast: None,
             pool: None,
             beamer_remaining: 0.,
@@ -187,7 +198,11 @@ impl Game {
         let settings = GameSettings::default();
 
         Game {
-            entities: GameEntities::new(0, settings.item_frequency.drop_chance()),
+            entities: GameEntities::new(
+                0,
+                settings.item_frequency.drop_chance(),
+                &settings.enabled_items,
+            ),
             textures,
             state: Menu,
             ui: UiState::default(),
@@ -200,7 +215,12 @@ impl Game {
 
     fn start_level(&mut self, level: usize) {
         self.dragging = false;
-        self.entities = GameEntities::new(level, self.settings.item_frequency.drop_chance());
+        self.entities = GameEntities::new(
+            level,
+            self.settings.item_frequency.drop_chance(),
+            &self.settings.enabled_items,
+        );
+        self.ui.result = ResultAction::Play;
         self.state = GameState::Playing;
         self.timers = GameTimers::new();
     }
@@ -238,20 +258,29 @@ impl Game {
                 }
             }
             GameState::GameOver | GameState::GameWon => {
-                use draw::result::Action;
-                let tapped = press.and_then(draw::result::action_at);
-                if is_key_pressed(KeyCode::Escape) || tapped == Some(Action::Menu) {
-                    self.state = Menu;
-                    self.ui.main_menu.selected_option = MenuOption::Play;
-                } else if is_key_pressed(KeyCode::Space)
-                    || is_key_pressed(KeyCode::Enter)
-                    || tapped == Some(Action::Play)
-                {
-                    self.start_level(if matches!(self.state, GameState::GameWon) {
-                        0
-                    } else {
-                        self.entities.level
-                    });
+                if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::Down) {
+                    self.ui.result.toggle();
+                }
+                let action = if is_key_pressed(KeyCode::Escape) {
+                    Some(ResultAction::Menu)
+                } else if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+                    Some(self.ui.result)
+                } else {
+                    press.and_then(draw::result::action_at)
+                };
+                match action {
+                    Some(ResultAction::Menu) => {
+                        self.state = Menu;
+                        self.ui.main_menu.selected_option = MenuOption::Play;
+                    }
+                    Some(ResultAction::Play) => {
+                        self.start_level(if matches!(self.state, GameState::GameWon) {
+                            0
+                        } else {
+                            self.entities.level
+                        });
+                    }
+                    None => {}
                 }
             }
         }
@@ -323,8 +352,10 @@ impl Game {
                 macroquad::window::set_fullscreen(self.settings.fullscreen);
             }
             SettingOption::ItemFrequency => {
-                self.entities
-                    .recalculate_power_ups(self.settings.item_frequency.drop_chance());
+                self.entities.recalculate_power_ups(
+                    self.settings.item_frequency.drop_chance(),
+                    &self.settings.enabled_items,
+                );
             }
         }
     }
@@ -335,8 +366,13 @@ impl Game {
             return;
         }
 
-        if let Some(index) = press.and_then(draw::item_at) {
+        let tapped = press.and_then(draw::item_at);
+        if let Some(index) = tapped {
             self.ui.gallery.selected_index = index;
+        }
+        if tapped.is_some() || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+            self.settings
+                .toggle_item(self.ui.gallery.selected_item().power_up);
         }
 
         if is_key_pressed(KeyCode::Left) {
@@ -364,7 +400,11 @@ impl Game {
             }
             GameState::ItemOverview => {
                 draw::set_ui_camera();
-                draw_item_overview(&self.ui.gallery, &self.textures);
+                draw_item_overview(
+                    &self.ui.gallery,
+                    &self.textures,
+                    &self.settings.enabled_items,
+                );
             }
             GameState::Settings => {
                 draw::set_ui_camera();
@@ -372,7 +412,7 @@ impl Game {
             }
             GameState::Playing => {
                 self.draw_playing();
-                if self.pointer_controls {
+                if self.pointer_controls || self.timers.kenner.is_some() {
                     set_default_camera();
                     draw::draw_pause_button();
                 }
@@ -383,7 +423,11 @@ impl Game {
                 draw_pause(self.entities.level + 1);
             }
             GameState::GameOver | GameState::GameWon => {
-                draw::result::draw_result(&self.entities, matches!(self.state, GameState::GameWon));
+                draw::result::draw_result(
+                    &self.entities,
+                    matches!(self.state, GameState::GameWon),
+                    self.ui.result,
+                );
             }
             GameState::LevelCleared => {
                 self.draw_playing();
@@ -394,6 +438,11 @@ impl Game {
     }
 
     pub fn update_playing(&mut self) {
+        if let Some(effect) = &mut self.timers.kenner
+            && effect.advance(macroquad::time::get_frame_time())
+        {
+            self.timers.kenner = None;
+        }
         self.handle_input();
         self.update_entities();
         self.handle_collision();
@@ -407,6 +456,9 @@ impl Game {
         handle_beer_fountain_collision(self);
         handle_block_collision(&mut self.entities, self.timers.beamer_remaining > 0.);
         handle_power_up_collision(self);
+        if self.timers.kenner.is_some() {
+            release_sticky_balls(self);
+        }
     }
 
     fn update_entities(&mut self) {
@@ -449,6 +501,15 @@ impl Game {
 
     fn handle_input(&mut self) {
         let beer_fountain_active = self.timers.beer_fountain_end_time > get_time();
+        if self.timers.kenner.is_some() {
+            self.dragging &= is_mouse_button_down(MouseButton::Left);
+            crate::kenner::steer(
+                &mut self.entities.player,
+                &self.entities.balls,
+                beer_fountain_active,
+            );
+            return;
+        }
         let previous_x = self.entities.player.x;
         if self.dragging && touches().iter().any(|t| t.phase == TouchPhase::Cancelled) {
             self.dragging = false;
@@ -494,7 +555,7 @@ mod tests {
     #[test]
     fn only_the_last_board_ends_the_game() {
         for level in 0..LEVEL_COUNT {
-            let mut entities = GameEntities::new(level, 0);
+            let mut entities = GameEntities::new(level, 0, &[]);
             for block in entities.blocks.iter_mut().flatten() {
                 block.hits_left = 0;
             }
@@ -511,7 +572,7 @@ mod tests {
 
     #[test]
     fn losing_the_last_ball_ends_the_round() {
-        let mut entities = GameEntities::new(1, 0);
+        let mut entities = GameEntities::new(1, 0, &[]);
         entities.balls.clear();
         assert!(matches!(entities.round_state(), GameState::GameOver));
     }

@@ -1,3 +1,5 @@
+use crate::{entities::PowerUp, menu::POWER_UP_CATALOG};
+
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum SettingOption {
     Fullscreen,
@@ -72,6 +74,7 @@ impl ItemFrequency {
 
 #[derive(Clone)]
 pub struct GameSettings {
+    pub enabled_items: Vec<PowerUp>,
     pub fullscreen: bool,
     pub item_frequency: ItemFrequency,
 }
@@ -79,6 +82,7 @@ pub struct GameSettings {
 impl Default for GameSettings {
     fn default() -> Self {
         Self {
+            enabled_items: POWER_UP_CATALOG.iter().map(|item| item.power_up).collect(),
             fullscreen: false,
             item_frequency: ItemFrequency::Normal,
         }
@@ -86,6 +90,14 @@ impl Default for GameSettings {
 }
 
 impl GameSettings {
+    pub fn toggle_item(&mut self, item: PowerUp) {
+        if let Some(index) = self.enabled_items.iter().position(|&i| i == item) {
+            self.enabled_items.swap_remove(index);
+        } else {
+            self.enabled_items.push(item);
+        }
+    }
+
     pub fn value_label(&self, option: SettingOption) -> &'static str {
         match option {
             SettingOption::Fullscreen => {
@@ -148,6 +160,41 @@ impl SettingsMenuState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toggles_filter_board_and_grill_drops_even_when_all_are_off() {
+        let mut settings = GameSettings::default();
+        for item in POWER_UP_CATALOG {
+            assert!(settings.enabled_items.contains(&item.power_up));
+            if item.power_up != PowerUp::Kenner {
+                settings.toggle_item(item.power_up);
+            }
+        }
+        // Force a drop on every live brick so the test is deterministic.
+        let mut entities = crate::game::GameEntities::new(0, 12, &settings.enabled_items);
+        for block in entities.blocks.iter().flatten().filter(|b| b.hits_left > 0) {
+            assert!(block.power_up == Some(PowerUp::Kenner));
+        }
+        settings.toggle_item(PowerUp::Kenner);
+        entities.recalculate_power_ups(10, &settings.enabled_items);
+        assert!(
+            entities
+                .blocks
+                .iter()
+                .flatten()
+                .all(|b| b.power_up.is_none())
+        );
+        settings.toggle_item(PowerUp::Pool);
+        entities.recalculate_power_ups(12, &settings.enabled_items);
+        assert!(
+            entities
+                .blocks
+                .iter()
+                .flatten()
+                .filter(|b| b.hits_left > 0)
+                .all(|b| b.power_up == Some(PowerUp::Pool))
+        );
+    }
 
     #[test]
     fn item_frequency_cycles_in_both_directions() {

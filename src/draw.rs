@@ -1,6 +1,7 @@
 mod beamer;
 mod fountain;
 mod gameplay;
+mod kenner;
 mod partybox;
 mod pool;
 pub mod result;

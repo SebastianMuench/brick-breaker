@@ -1,4 +1,7 @@
-use crate::{BLOCKS_H, BLOCKS_W, entities::Block};
+use crate::{
+    BLOCKS_H, BLOCKS_W,
+    entities::{Block, PowerUp},
+};
 
 pub type Board = [[Block; BLOCKS_W]; BLOCKS_H];
 
@@ -44,8 +47,8 @@ const LAYOUTS: [[[u8; BLOCKS_W]; BLOCKS_H]; 3] = [
 
 pub const LEVEL_COUNT: usize = LAYOUTS.len();
 
-pub fn new_board(level: usize, drop_chance: u32) -> Board {
-    LAYOUTS[level].map(|row| row.map(|digit| Block::new(digit - b'0', drop_chance)))
+pub fn new_board(level: usize, drop_chance: u32, items: &[PowerUp]) -> Board {
+    LAYOUTS[level].map(|row| row.map(|digit| Block::new(digit - b'0', drop_chance, items)))
 }
 
 #[cfg(test)]
@@ -56,7 +59,7 @@ mod tests {
     fn boards_require_progressively_more_hits() {
         let mut previous = 0;
         for level in 0..LEVEL_COUNT {
-            let board = new_board(level, 0);
+            let board = new_board(level, 0, &[]);
             let mut hits = 0;
             for block in board.iter().flatten() {
                 assert!(block.hits_left <= 3);
