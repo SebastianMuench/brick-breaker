@@ -47,10 +47,29 @@ with a fresh paddle and ball. Your item frequency setting carries over.
 ## Item Overview
 
 Tap or click a card to toggle its power-up. With a keyboard, use the arrows
-to select a card and Space or Enter to toggle it. Choices last until you
+to select a card and Space or Enter to toggle it. The gallery holds nine
+cards per page. Use the on-screen arrows, Page Up or Page Down to switch
+pages. Moving up or down across a page boundary also changes pages. Choices last until you
 close or reload the game. Only enabled items drop, including during Grill.
 Turning every item off stops drops. Leaving one on gives it every drop
 at the usual item frequency.
+
+## Adding a power-up
+
+1. Add an entry to the catalog in `src/power_ups/catalog.rs`. The catalog
+   generates the PowerUp enum and defines gallery order, text, pickup texture,
+   hitbox size and placement. Use `centered: true` for a centered drop.
+   Weight 1 is standard. Relative weights only affect which enabled item drops
+   after a brick passes the frequency check.
+2. Handle the new variant in `ActiveEffects::activate` in
+   `src/power_ups/manager.rs`. Keep complex behavior in its own module.
+   Use the level clock or gameplay delta for timed effects so pauses and
+   minigames preserve their duration.
+3. Static icons work automatically. Add custom animation to the shared
+   pickup renderer if needed. For a board game, return a Minigame from
+   activation and add its update and drawing to `src/minigames/mod.rs`.
+   The first minigame collected in a frame takes priority. Normal pickups
+   still apply in collection order.
 
 ## Verräter an Bord!
 

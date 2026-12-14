@@ -3,7 +3,7 @@ use macroquad::prelude::*;
 use crate::{WORLD_H, WORLD_W, game::Game};
 
 pub(super) fn draw_beamer(game: &Game) {
-    let remaining = game.timers.beamer_remaining;
+    let remaining = game.active.beamer_remaining;
     let opacity = if remaining < 2. {
         0.65 + 0.35 * (remaining * 38.).sin()
     } else {
@@ -49,7 +49,7 @@ pub(super) fn draw_beamer(game: &Game) {
         }
     }
     draw_texture_ex(
-        &game.textures.beamer,
+        game.textures.power_up(crate::power_ups::PowerUp::Beamer),
         lens.x - 23.,
         lens.y - 12.,
         WHITE,

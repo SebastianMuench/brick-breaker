@@ -22,8 +22,8 @@ fn scale_ball_speed(ball: &mut Ball, speed_multiplier: f32) {
 }
 
 pub fn check_ball_out_of_bounds(game: &mut Game) {
-    if game.timers.kenner.is_some() {
-        crate::kenner::bounce_at_bottom(&mut game.entities.balls);
+    if game.active.kenner.is_some() {
+        crate::power_ups::kenner::bounce_at_bottom(&mut game.entities.balls);
         return;
     }
     game.entities
@@ -35,7 +35,7 @@ pub fn update_ball_position(balls: &mut [Ball], dt: f32) {
     for ball in balls {
         // Scale displacement only, preserving bounce angles and speed upgrades.
         let factor = if ball.slow_remaining > 0. {
-            crate::partybox::SLOW_FACTOR
+            crate::power_ups::partybox::SLOW_FACTOR
         } else {
             1.
         };
@@ -51,7 +51,7 @@ pub fn update_held_ball_positions(game: &mut Game) {
     let paddle_hitbox = game
         .entities
         .player
-        .active_hitbox(game.timers.beer_fountain_end_time > 0.0);
+        .active_hitbox(game.active.beer_fountain_end_time > 0.0);
 
     for ball in game.entities.balls.iter_mut() {
         ball.update_held_position(paddle_hitbox);

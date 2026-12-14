@@ -1,4 +1,4 @@
-use crate::{WORLD_H, WORLD_W, pool::Pool};
+use crate::{WORLD_H, WORLD_W, power_ups::pool::Pool};
 use macroquad::prelude::*;
 
 pub(super) fn draw_pool(pool: &Pool) {

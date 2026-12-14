@@ -2,7 +2,7 @@ use super::arcade::*;
 use crate::{
     BLOCKS_H, WORLD_H,
     game::Game,
-    pirates::{Challenge, Input, Phase},
+    minigames::pirates::{Challenge, Input, Phase},
 };
 use macroquad::prelude::*;
 

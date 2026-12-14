@@ -1,4 +1,4 @@
-use crate::{entities::PowerUp, menu::POWER_UP_CATALOG};
+use crate::{entities::PowerUp, power_ups::POWER_UP_CATALOG};
 
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum SettingOption {

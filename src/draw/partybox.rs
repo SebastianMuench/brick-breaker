@@ -1,6 +1,6 @@
 use macroquad::{color::hsl_to_rgb, prelude::*};
 
-use crate::partybox::{PartyBox, SPEAKERS, WAVE_WIDTH};
+use crate::power_ups::partybox::{PartyBox, SPEAKERS, WAVE_WIDTH};
 
 pub(super) fn draw_speaker(texture: &Texture2D, center: Vec2, height: f32, time: f32) {
     let size = vec2(height * 0.5, height);

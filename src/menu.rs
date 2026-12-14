@@ -1,6 +1,12 @@
-use crate::{entities::PowerUp, settings::SettingsMenuState};
+use crate::{
+    power_ups::{ItemInfo, POWER_UP_CATALOG},
+    settings::SettingsMenuState,
+};
 
 pub const GALLERY_COLUMNS: usize = 3;
+pub const GALLERY_ROWS: usize = 3;
+pub const PAGE_SIZE: usize = GALLERY_COLUMNS * GALLERY_ROWS;
+pub const PAGE_COUNT: usize = POWER_UP_CATALOG.len().div_ceil(PAGE_SIZE);
 
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum MenuOption {
@@ -33,86 +39,6 @@ impl MenuOption {
         Self::ALL[(index + delta) % Self::ALL.len()]
     }
 }
-
-#[derive(Clone, Copy)]
-pub struct ItemInfo {
-    pub power_up: PowerUp,
-    pub name: &'static str,
-    pub description: &'static str,
-}
-
-pub const POWER_UP_CATALOG: [ItemInfo; 14] = [
-    ItemInfo {
-        power_up: PowerUp::ExtraBall,
-        name: "Extra Ball",
-        description: "Adds another ball to the playing field.",
-    },
-    ItemInfo {
-        power_up: PowerUp::PaddleExpand,
-        name: "Paddle Expand",
-        description: "Temporarily gives you a much wider paddle.",
-    },
-    ItemInfo {
-        power_up: PowerUp::RainbowMode,
-        name: "Rainbow Mode",
-        description: "Covers the game in a shifting rainbow of colors.",
-    },
-    ItemInfo {
-        power_up: PowerUp::FireBall,
-        name: "Fire Ball",
-        description: "Sets every ball on fire so it burns through blocks.",
-    },
-    ItemInfo {
-        power_up: PowerUp::BeerFountain,
-        name: "Beer Fountain",
-        description: "Turns your bottle upright and blasts balls upward.",
-    },
-    ItemInfo {
-        power_up: PowerUp::StickyPaddle,
-        name: "Sticky Paddle",
-        description: "Catches balls on the paddle. Lift finger or press Space.",
-    },
-    ItemInfo {
-        power_up: PowerUp::Grill,
-        name: "Grill",
-        description: "Fires up the blocks and turns them into hot charcoal.",
-    },
-    ItemInfo {
-        power_up: PowerUp::Cowbell,
-        name: "Cowbell",
-        description: "Skall! Three Yachter toasts knock balls upward.",
-    },
-    ItemInfo {
-        power_up: PowerUp::PartyBox,
-        name: "JBL PartyBox 300",
-        description: "Eight bass waves briefly slow the balls they touch.",
-    },
-    ItemInfo {
-        power_up: PowerUp::Pool,
-        name: "Pool",
-        description: "Rising water bounces balls back for eight seconds.",
-    },
-    ItemInfo {
-        power_up: PowerUp::Beamer,
-        name: "Beamer",
-        description: "Mirrors balls for 12s. Only catch the real ones.",
-    },
-    ItemInfo {
-        power_up: PowerUp::Kenner,
-        name: "KENNER!",
-        description: "Wer sieht noch was? KENNER! Takes over your paddle.",
-    },
-    ItemInfo {
-        power_up: PowerUp::LavaLamp,
-        name: "Lava Lamp",
-        description: "Glowing lava blobs rise from your paddle and damage bricks.",
-    },
-    ItemInfo {
-        power_up: PowerUp::VerraeterAnBord,
-        name: "Verräter an Bord!",
-        description: "Pick the mutineer to unleash the Kraken on a row of bricks.",
-    },
-];
 
 #[derive(Clone)]
 pub struct MainMenuState {
@@ -147,6 +73,21 @@ pub struct GalleryState {
 }
 
 impl GalleryState {
+    pub fn page(&self) -> usize {
+        self.selected_index / PAGE_SIZE
+    }
+
+    pub fn visible(&self) -> std::ops::Range<usize> {
+        let start = self.page() * PAGE_SIZE;
+        start..(start + PAGE_SIZE).min(POWER_UP_CATALOG.len())
+    }
+
+    pub fn change_page(&mut self, delta: isize) {
+        let page = self.page().saturating_add_signed(delta).min(PAGE_COUNT - 1);
+        self.selected_index =
+            (page * PAGE_SIZE + self.selected_index % PAGE_SIZE).min(POWER_UP_CATALOG.len() - 1);
+    }
+
     pub fn selected_index(&self) -> usize {
         self.selected_index
     }
@@ -209,6 +150,7 @@ pub struct UiState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::power_ups::PowerUp;
 
     #[test]
     fn gallery_navigation_stays_inside_the_grid() {
@@ -258,16 +200,34 @@ mod tests {
     }
 
     #[test]
-    fn last_row_has_lamp_and_pirates() {
-        for selected_index in 9..12 {
-            let mut gallery = GalleryState { selected_index };
-            gallery.move_down();
-            assert_eq!(gallery.selected_index(), (selected_index + 3).min(13));
-            gallery.move_right();
-            gallery.move_down();
-            assert!(gallery.selected_item().power_up == PowerUp::VerraeterAnBord);
-            gallery.move_left();
-            assert!(gallery.selected_item().power_up == PowerUp::LavaLamp);
+    fn pages_cover_the_catalog_and_clamp_at_the_edges() {
+        let mut gallery = GalleryState::default();
+        gallery.change_page(-1);
+        assert_eq!(gallery.page(), 0);
+        let mut seen = Vec::new();
+        for page in 0..PAGE_COUNT {
+            assert_eq!(gallery.page(), page);
+            seen.extend(gallery.visible());
+            gallery.change_page(1);
         }
+        assert_eq!(seen, (0..POWER_UP_CATALOG.len()).collect::<Vec<_>>());
+        assert_eq!(gallery.page(), PAGE_COUNT - 1);
+        gallery.selected_index = PAGE_SIZE - 1;
+        gallery.change_page(1);
+        assert_eq!(
+            gallery.selected_index(),
+            (2 * PAGE_SIZE).min(POWER_UP_CATALOG.len()) - 1
+        );
+    }
+
+    #[test]
+    fn arrow_keys_cross_pages() {
+        let mut gallery = GalleryState {
+            selected_index: PAGE_SIZE - 1,
+        };
+        gallery.move_down();
+        assert_eq!(gallery.page(), 1);
+        gallery.move_up();
+        assert_eq!(gallery.page(), 0);
     }
 }

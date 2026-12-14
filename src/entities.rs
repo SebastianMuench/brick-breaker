@@ -318,27 +318,11 @@ impl Block {
         if items.is_empty() || rand::gen_range(1, 100) >= drop_chance * 9 {
             return None;
         }
-        Some(items[rand::gen_range(0, items.len())])
+        PowerUp::choose(items)
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PowerUp {
-    ExtraBall,
-    PaddleExpand,
-    RainbowMode,
-    FireBall,
-    BeerFountain,
-    StickyPaddle,
-    Grill,
-    Cowbell,
-    PartyBox,
-    Pool,
-    Beamer,
-    Kenner,
-    LavaLamp,
-    VerraeterAnBord,
-}
+pub use crate::power_ups::PowerUp;
 
 #[derive(Clone, Copy)]
 pub struct FallingPowerUp {

@@ -9,9 +9,7 @@ use macroquad::{
 
 use crate::{
     BLOCKS_H, BLOCKS_W, WORLD_H, WORLD_W,
-    entities::{
-        BallEffect, CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, FallingPowerUp, PowerUp,
-    },
+    entities::{BallEffect, CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, PowerUp},
     game::Game,
 };
 
@@ -20,7 +18,7 @@ const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
 pub fn draw_game(game: &Game) {
     let color = get_color(game);
 
-    if let Some(pool) = &game.timers.pool {
+    if let Some(pool) = &game.active.pool {
         super::pool::draw_pool(pool);
     }
     draw_player(game, color);
@@ -31,7 +29,7 @@ pub fn draw_game(game: &Game) {
             if block.hits_left > 0 {
                 let block_width = WORLD_W / BLOCKS_W as f32;
                 let block_height = WORLD_H / (2.0 * BLOCKS_H as f32);
-                let grill_active = game.timers.grill_end_time > 0.0;
+                let grill_active = game.active.grill_end_time > 0.0;
                 let texture = if grill_active {
                     &game.textures.charcoal_block_sheet
                 } else {
@@ -57,7 +55,7 @@ pub fn draw_game(game: &Game) {
                 let x = i as f32 * block_width;
                 let y = j as f32 * block_height;
                 let tint = match block.hits_left {
-                    _ if grill_active || game.timers.rainbow_mode_end_time > 0. => color,
+                    _ if grill_active || game.active.rainbow_mode_end_time > 0. => color,
                     2 => Color::from_rgba(80, 195, 255, 255),
                     3 => Color::from_rgba(255, 186, 60, 255),
                     _ => color,
@@ -115,12 +113,12 @@ pub fn draw_game(game: &Game) {
         }
     }
 
-    if let Some(effect) = &game.timers.partybox {
-        super::partybox::draw_partybox(&game.textures.partybox, effect);
+    if let Some(effect) = &game.active.partybox {
+        super::partybox::draw_partybox(game.textures.power_up(PowerUp::PartyBox), effect);
     }
 
     if let Some((time, caption)) = game
-        .timers
+        .active
         .toast
         .as_ref()
         .and_then(|toast| toast.current_sweep())
@@ -128,7 +126,7 @@ pub fn draw_game(game: &Game) {
         super::toast::draw_toast(&game.textures.toast_sheet, time, caption);
     }
 
-    if game.timers.beamer_remaining > 0. {
+    if game.active.beamer_remaining > 0. {
         super::beamer::draw_beamer(game);
     }
 
@@ -178,15 +176,26 @@ pub fn draw_game(game: &Game) {
 
     for power_up in game.entities.falling_power_ups.iter() {
         game.entities.effects.glow(power_up);
-        draw_power_up(game, power_up, color);
+        let center = vec2(
+            power_up.x + power_up.width / 2.,
+            power_up.y + power_up.height / 2.,
+        );
+        super::pickups::draw(
+            &game.textures,
+            power_up.power_up,
+            center,
+            power_up.height,
+            game.timers.now as f32,
+            super::pickups::Display::Falling { tint: color },
+        );
     }
-    if let Some(effect) = &game.timers.kenner {
+    if let Some(effect) = &game.active.kenner {
         super::kenner::draw_kenner(game, effect.elapsed);
     }
 }
 
 fn draw_player(game: &Game, color: Color) {
-    if game.timers.beer_fountain_end_time > 0.0 {
+    if game.active.beer_fountain_end_time > 0.0 {
         super::fountain::draw_beer_fountain(game, color);
     } else {
         draw_texture_ex(
@@ -203,42 +212,6 @@ fn draw_player(game: &Game, color: Color) {
             },
         );
     }
-}
-
-fn draw_power_up(game: &Game, power_up: &FallingPowerUp, color: Color) {
-    let texture = game.textures.power_up(power_up.power_up);
-    if power_up.power_up == PowerUp::LavaLamp {
-        super::lava_lamp::draw_lamp(
-            texture,
-            vec2(
-                power_up.x + power_up.width / 2.,
-                power_up.y + power_up.height / 2.,
-            ),
-            power_up.height,
-            game.entities.effects.time,
-            WHITE,
-        );
-        return;
-    }
-    if matches!(power_up.power_up, PowerUp::PartyBox) {
-        let center = vec2(
-            power_up.x + power_up.width / 2.,
-            power_up.y + power_up.height / 2.,
-        );
-        super::partybox::draw_speaker(texture, center, power_up.height, game.timers.now as f32);
-        return;
-    }
-
-    draw_texture_ex(
-        texture,
-        power_up.x,
-        power_up.y,
-        color,
-        DrawTextureParams {
-            dest_size: Some(Vec2::new(power_up.width, power_up.height)),
-            ..Default::default()
-        },
-    );
 }
 
 fn game_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
@@ -282,7 +255,7 @@ pub fn set_game_camera() {
 }
 
 fn get_color(game: &Game) -> Color {
-    if game.timers.rainbow_mode_end_time > 0.0 {
+    if game.active.rainbow_mode_end_time > 0.0 {
         let t = game.timers.now as f32;
         Color::new(
             (t * 2.0).sin() * 0.5 + 0.5,

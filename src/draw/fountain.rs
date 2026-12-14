@@ -4,7 +4,7 @@ use macroquad::prelude::*;
 pub fn draw_beer_fountain(game: &Game, tint: Color) {
     let jet = game.entities.player.beer_fountain_rect();
     let bottle = game.entities.player.upright_beer_bottle_rect();
-    let remaining = game.timers.beer_fountain_end_time - game.timers.now;
+    let remaining = game.active.beer_fountain_end_time - game.timers.now;
     let t = (BEER_FOUNTAIN_DURATION_SECONDS - remaining).max(0.) as f32;
     let x = jet.x + jet.width / 2.;
     // Skip the cap in yachter-upright.png, retaining the original bottle scale.

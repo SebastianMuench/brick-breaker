@@ -1,4 +1,4 @@
-use crate::lava_lamp::{LavaLamp, PINCH_TIME, RADIUS, SPEED};
+use crate::power_ups::lava_lamp::{LavaLamp, PINCH_TIME, RADIUS, SPEED};
 use macroquad::prelude::*;
 
 pub fn draw_lamp(texture: &Texture2D, center: Vec2, height: f32, time: f32, tint: Color) {

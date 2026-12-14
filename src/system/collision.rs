@@ -80,7 +80,7 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
 }
 
 pub fn update_lava_lamp(entities: &mut GameEntities, dt: f32, fountain: bool) {
-    use crate::lava_lamp::RADIUS;
+    use crate::power_ups::lava_lamp::RADIUS;
     let paddle = entities.player.active_hitbox(fountain);
     entities.lava_lamp.advance(dt, paddle, |pos| {
         if pos.y - RADIUS >= WORLD_H / 2. {
@@ -169,80 +169,21 @@ fn spawn_falling_power_up(
     let center_y = block_rect.y + block_rect.height / 2.0;
     let velocity_y = WORLD_H * 0.002;
 
-    let falling_power_up = match power_up {
-        PowerUp::ExtraBall => FallingPowerUp {
-            x: center_x,
-            y: center_y,
-            width: block_rect.width * 0.8,
-            height: block_rect.height * 1.4,
-            power_up,
-            velocity_y,
-        },
-        PowerUp::PaddleExpand
-        | PowerUp::RainbowMode
-        | PowerUp::FireBall
-        | PowerUp::StickyPaddle => FallingPowerUp {
-            x: center_x,
-            y: center_y,
-            width: block_rect.width,
-            height: block_rect.height * 2.4,
-            power_up,
-            velocity_y,
-        },
-        PowerUp::Beamer => FallingPowerUp {
-            x: center_x - 24.,
-            y: center_y - 15.,
-            width: 48.,
-            height: 30.,
-            power_up,
-            velocity_y,
-        },
-        PowerUp::Pool => FallingPowerUp {
-            x: center_x - 27.,
-            y: center_y - 12.,
-            width: 54.,
-            height: 24.,
-            power_up,
-            velocity_y,
-        },
-        PowerUp::VerraeterAnBord => FallingPowerUp {
-            x: center_x - 17.,
-            y: center_y - 24.,
-            width: 34.,
-            height: 48.,
-            power_up,
-            velocity_y,
-        },
-        PowerUp::LavaLamp => FallingPowerUp {
-            x: center_x - 12.,
-            y: center_y - 32.,
-            width: 24.,
-            height: 64.,
-            power_up,
-            velocity_y,
-        },
-        PowerUp::PartyBox => FallingPowerUp {
-            x: center_x - 14.,
-            y: center_y - 28.,
-            width: 28.,
-            height: 56.,
-            power_up,
-            velocity_y,
-        },
-        PowerUp::BeerFountain | PowerUp::Grill | PowerUp::Cowbell | PowerUp::Kenner => {
-            let size = block_rect.width * 0.8;
-            FallingPowerUp {
-                x: center_x - size / 2.0,
-                y: center_y - size / 2.0,
-                width: size,
-                height: size,
-                power_up,
-                velocity_y,
-            }
-        }
+    let (width, height) = power_up.info().size;
+    // The original five pickups start at the brick center's lower-right quadrant.
+    let (x, y) = if power_up.info().centered {
+        (center_x - width / 2., center_y - height / 2.)
+    } else {
+        (center_x, center_y)
     };
-
-    falling_power_ups.push(falling_power_up);
+    falling_power_ups.push(FallingPowerUp {
+        x,
+        y,
+        width,
+        height,
+        power_up,
+        velocity_y,
+    });
 }
 
 pub fn calculate_block_rect(i: usize, j: usize) -> BlockCoordinates {
@@ -357,7 +298,7 @@ pub fn handle_paddle_collision(game: &mut Game) {
     let paddle_hitbox = game
         .entities
         .player
-        .active_hitbox(game.timers.beer_fountain_end_time > 0.0);
+        .active_hitbox(game.active.beer_fountain_end_time > 0.0);
     let paddle_velocity_x = game.entities.player.velocity_x;
     let sticky_active = game.entities.player.has_sticky_effect();
 
@@ -369,7 +310,7 @@ pub fn handle_paddle_collision(game: &mut Game) {
 }
 
 pub fn handle_beer_fountain_collision(game: &mut Game) {
-    if game.timers.beer_fountain_end_time <= 0.0 {
+    if game.active.beer_fountain_end_time <= 0.0 {
         return;
     }
 

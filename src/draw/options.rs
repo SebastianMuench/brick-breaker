@@ -2,7 +2,8 @@ use super::arcade::*;
 use crate::{
     entities::PowerUp,
     game::GameTextures,
-    menu::{GALLERY_COLUMNS, GalleryState, ItemInfo, POWER_UP_CATALOG},
+    menu::{GALLERY_COLUMNS, GALLERY_ROWS, GalleryState, PAGE_COUNT, PAGE_SIZE},
+    power_ups::{ItemInfo, POWER_UP_CATALOG},
     settings::{GameSettings, SettingOption, SettingsMenuState},
 };
 use macroquad::prelude::*;
@@ -19,8 +20,8 @@ fn card(view: Rect, index: usize) -> Rect {
     let width = (view.w - 36.).min(528.);
     let height = view.h.min(600.);
     let step_x = (width + 10.) / GALLERY_COLUMNS as f32;
-    let rows = POWER_UP_CATALOG.len().div_ceil(GALLERY_COLUMNS);
-    let step_y = (height - 202.) / rows as f32;
+    let index = index % PAGE_SIZE;
+    let step_y = (height - 202.) / GALLERY_ROWS as f32;
     Rect::new(
         -width / 2. + (index % GALLERY_COLUMNS) as f32 * step_x,
         -height / 2. + 63. + (index / GALLERY_COLUMNS) as f32 * step_y,
@@ -41,10 +42,22 @@ pub fn setting_at(point: Vec2) -> Option<(SettingOption, bool)> {
         })
 }
 
-pub fn item_at(point: Vec2) -> Option<usize> {
+fn page_button(view: Rect, delta: isize) -> Rect {
+    Rect::new(141. * delta as f32 - 36., back_button(view).y, 72., 42.)
+}
+
+pub fn page_at(point: Vec2) -> Option<isize> {
     let view = viewport();
     let point = camera(view).screen_to_world(point);
-    (0..POWER_UP_CATALOG.len()).find(|&i| card(view, i).contains(point))
+    [-1, 1]
+        .into_iter()
+        .find(|&delta| page_button(view, delta).contains(point))
+}
+
+pub fn item_at(gallery: &GalleryState, point: Vec2) -> Option<usize> {
+    let view = viewport();
+    let point = camera(view).screen_to_world(point);
+    gallery.visible().find(|&i| card(view, i).contains(point))
 }
 
 pub fn back_at(point: Vec2) -> bool {
@@ -101,11 +114,12 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
     pixel_title("ITEM OVERVIEW", -half + 12., 4.5);
     // Populate the font atlas before any cards are submitted to WebGL.
     let font_size = if card(view, 0).w >= 150. { 17 } else { 15 };
-    for item in POWER_UP_CATALOG {
+    for item in &POWER_UP_CATALOG[gallery.visible()] {
         measure_text(item.name, None, font_size, 1.);
     }
-    let hover = item_at(mouse_position().into());
-    for (i, item) in POWER_UP_CATALOG.iter().enumerate() {
+    let hover = item_at(gallery, mouse_position().into());
+    for i in gallery.visible() {
+        let item = &POWER_UP_CATALOG[i];
         let rect = card(view, i);
         let selected = i == gallery.selected_index();
         let active = enabled.contains(&item.power_up);
@@ -119,7 +133,16 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
         let mid = button_face(rect, face, shadow, hover == Some(i));
         let center = vec2(rect.center().x, mid - 8.);
         let size = (rect.h - 20.).min(55.);
-        draw_icon(textures, item.power_up, center, size, t, active || selected);
+        super::pickups::draw(
+            textures,
+            item.power_up,
+            center,
+            size,
+            t,
+            super::pickups::Display::Gallery {
+                lit: active || selected,
+            },
+        );
         let status = vec2(rect.right() - 19., mid - rect.h / 2. + 12.);
         draw_rectangle(status.x - 15., status.y - 8., 30., 16., INK);
         let (state, color) = if active {
@@ -137,39 +160,38 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
         );
     }
     description(gallery.selected_item(), half - 132.);
-    label("Tap or press Space to toggle", 0., half - 79., 16, MUTED);
-    draw_back();
-}
-
-fn draw_icon(textures: &GameTextures, item: PowerUp, center: Vec2, height: f32, t: f32, lit: bool) {
-    if lit && item == PowerUp::PartyBox {
-        super::partybox::draw_speaker(&textures.partybox, center, height, t);
-        return;
-    }
-    let texture = textures.power_up(item);
-    let tint = if lit {
-        WHITE
-    } else {
-        Color::new(0.65, 0.65, 0.75, 0.6)
-    };
-    if item == PowerUp::LavaLamp {
-        super::lava_lamp::draw_lamp(texture, center, height, t, tint);
-        return;
-    }
-    let aspect = texture.width() / texture.height();
-    let width = (height * aspect).min(76.);
-    let size = vec2(width, width / aspect);
-    let pos = center - size / 2.;
-    draw_texture_ex(
-        texture,
-        pos.x,
-        pos.y,
-        tint,
-        DrawTextureParams {
-            dest_size: Some(size),
-            ..Default::default()
-        },
+    label(
+        &format!(
+            "Tap or Space to toggle    |    Page {} / {}",
+            gallery.page() + 1,
+            PAGE_COUNT
+        ),
+        0.,
+        half - 79.,
+        16,
+        MUTED,
     );
+    let hover = page_at(mouse_position().into());
+    for (delta, text, enabled) in [
+        (-1, "<", gallery.page() > 0),
+        (1, ">", gallery.page() + 1 < PAGE_COUNT),
+    ] {
+        let rect = page_button(view, delta);
+        let mid = button_face(
+            rect,
+            if enabled { ARCADE_GOLD } else { PANEL },
+            BLACK,
+            enabled && hover == Some(delta),
+        );
+        label(
+            text,
+            rect.center().x,
+            mid,
+            28,
+            if enabled { INK } else { MUTED },
+        );
+    }
+    draw_back();
 }
 
 fn description(item: &ItemInfo, y: f32) {
@@ -200,7 +222,11 @@ mod tests {
                     view.contains(rect.point()) && view.contains(vec2(rect.right(), rect.bottom()))
                 );
                 assert!(!rect.overlaps(&back_button(view)));
-                for j in 0..i {
+                for delta in [-1, 1] {
+                    assert!(!rect.overlaps(&page_button(view, delta)));
+                    assert!(!back_button(view).overlaps(&page_button(view, delta)));
+                }
+                for j in i / PAGE_SIZE * PAGE_SIZE..i {
                     assert!(!rect.overlaps(&card(view, j)));
                 }
             }

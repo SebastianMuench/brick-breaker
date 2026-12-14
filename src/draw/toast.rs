@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 
 use crate::{
     WORLD_W,
-    toast::{CLINK, Hand, SIZE},
+    power_ups::toast::{CLINK, Hand, SIZE},
 };
 
 pub(super) fn draw_toast(sheet: &Texture2D, elapsed: f32, caption: &str) {

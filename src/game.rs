@@ -6,12 +6,11 @@ use crate::{
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
     levels::{Board, LEVEL_COUNT, new_board},
     menu::{MenuOption, ResultAction, UiState},
-    partybox::PartyBox,
-    pool::Pool,
+    minigames::Minigame,
+    power_ups::{ActiveEffects, PickupTextures},
     settings::{GameSettings, SettingOption},
     state::GameState::{self, Menu},
     system::*,
-    toast::{DURATION, Toast},
 };
 
 use macroquad::{
@@ -27,7 +26,7 @@ use macroquad::{
 
 #[derive(Clone)]
 pub struct GameEntities {
-    pub lava_lamp: crate::lava_lamp::LavaLamp,
+    pub lava_lamp: crate::power_ups::lava_lamp::LavaLamp,
     pub effects: draw::particles::Effects,
     pub player: Paddle,
     pub balls: Vec<Ball>,
@@ -75,48 +74,26 @@ pub struct GameTextures {
     pub paddle: Texture2D,
     pub block: Texture2D,
     pub ball: Texture2D,
-    pub extra_ball_power_up: Texture2D,
-    pub paddle_expand_power_up: Texture2D,
-    pub rainbow_mode_power_up: Texture2D,
-    pub fire_ball_power_up: Texture2D,
+    pickups: PickupTextures,
     pub fire_ball_effects: Vec<Texture2D>,
-    pub beer_fountain_power_up: Texture2D,
     pub upright_beer_bottle: Texture2D,
-    pub sticky_paddle_power_up: Texture2D,
-    pub pool: Texture2D,
-    pub partybox: Texture2D,
-    pub lava_lamp: Texture2D,
-    pub kenner: Texture2D,
     pub kenner_puppet: Texture2D,
-    pub cowbell: Texture2D,
     pub toast_sheet: Texture2D,
-    pub beamer: Texture2D,
-    pub grill_power_up: Texture2D,
     pub charcoal_block_sheet: Texture2D,
 }
 
 impl GameTextures {
     pub async fn load() -> Self {
-        let lava_lamp = load_texture("assets/lava-lamp-power-up.png").await.unwrap();
-        lava_lamp.set_filter(macroquad::texture::FilterMode::Nearest);
-        let kenner = load_texture("assets/kenner-power-up.png").await.unwrap();
+        let pirates = draw::pirates::Art::load().await;
         let kenner_puppet = load_texture("assets/kenner-puppet.png").await.unwrap();
-        kenner.set_filter(macroquad::texture::FilterMode::Nearest);
         kenner_puppet.set_filter(macroquad::texture::FilterMode::Nearest);
-        let beamer = load_texture("assets/beamer-power-up.png").await.unwrap();
-        beamer.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
-            pirates: draw::pirates::Art::load().await,
+            pickups: PickupTextures::load(&pirates.box_art).await,
+            pirates,
             rooms: draw::background::Rooms::load().await,
             paddle: load_texture("assets/yachter.png").await.unwrap(),
             block: load_texture("assets/block.png").await.unwrap(),
             ball: load_texture("assets/bottle-cap.png").await.unwrap(),
-            extra_ball_power_up: load_texture("assets/holy-energy.png").await.unwrap(),
-            paddle_expand_power_up: load_texture("assets/monster.png").await.unwrap(),
-            rainbow_mode_power_up: load_texture("assets/magic-mushroom-power-up.png")
-                .await
-                .unwrap(),
-            fire_ball_power_up: load_texture("assets/fireball-power-up.png").await.unwrap(),
             fire_ball_effects: vec![
                 load_texture("assets/fireball-beercap-0.png").await.unwrap(),
                 load_texture("assets/fireball-beercap-1.png").await.unwrap(),
@@ -124,22 +101,9 @@ impl GameTextures {
                 load_texture("assets/fireball-beercap-3.png").await.unwrap(),
                 load_texture("assets/fireball-beercap-4.png").await.unwrap(),
             ],
-            beer_fountain_power_up: load_texture("assets/beer-funnel-power-up.png")
-                .await
-                .unwrap(),
             upright_beer_bottle: load_texture("assets/yachter-upright.png").await.unwrap(),
-            sticky_paddle_power_up: load_texture("assets/camel-balls-power-up.png")
-                .await
-                .unwrap(),
-            pool: load_texture("assets/pool-power-up.png").await.unwrap(),
-            partybox: load_texture("assets/partybox-300.png").await.unwrap(),
-            cowbell: load_texture("assets/cowbell-power-up.png").await.unwrap(),
             toast_sheet: load_texture("assets/yachter-toast.png").await.unwrap(),
-            lava_lamp,
-            kenner,
             kenner_puppet,
-            beamer,
-            grill_power_up: load_texture("assets/grill-power-up.png").await.unwrap(),
             charcoal_block_sheet: load_texture("assets/charcoal-block-sheet.png")
                 .await
                 .unwrap(),
@@ -147,22 +111,7 @@ impl GameTextures {
     }
 
     pub fn power_up(&self, power_up: PowerUp) -> &Texture2D {
-        match power_up {
-            PowerUp::VerraeterAnBord => &self.pirates.box_art,
-            PowerUp::ExtraBall => &self.extra_ball_power_up,
-            PowerUp::PaddleExpand => &self.paddle_expand_power_up,
-            PowerUp::RainbowMode => &self.rainbow_mode_power_up,
-            PowerUp::FireBall => &self.fire_ball_power_up,
-            PowerUp::BeerFountain => &self.beer_fountain_power_up,
-            PowerUp::StickyPaddle => &self.sticky_paddle_power_up,
-            PowerUp::Pool => &self.pool,
-            PowerUp::PartyBox => &self.partybox,
-            PowerUp::LavaLamp => &self.lava_lamp,
-            PowerUp::Kenner => &self.kenner,
-            PowerUp::Cowbell => &self.cowbell,
-            PowerUp::Beamer => &self.beamer,
-            PowerUp::Grill => &self.grill_power_up,
-        }
+        self.pickups.get(power_up)
     }
 }
 
@@ -171,14 +120,6 @@ pub struct GameTimers {
     // Level clock advances only during live play.
     pub now: f64,
     pub next_speed_increase_time: f64,
-    pub rainbow_mode_end_time: f64,
-    pub beer_fountain_end_time: f64,
-    pub grill_end_time: f64,
-    pub kenner: Option<crate::kenner::Kenner>,
-    pub toast: Option<Toast>,
-    pub pool: Option<Pool>,
-    pub beamer_remaining: f32,
-    pub partybox: Option<PartyBox>,
 }
 
 impl GameTimers {
@@ -186,14 +127,6 @@ impl GameTimers {
         GameTimers {
             now: 0.,
             next_speed_increase_time: 10.0,
-            rainbow_mode_end_time: 0.0,
-            beer_fountain_end_time: 0.0,
-            grill_end_time: 0.0,
-            kenner: None,
-            toast: None,
-            pool: None,
-            beamer_remaining: 0.,
-            partybox: None,
         }
     }
 }
@@ -205,6 +138,7 @@ pub struct Game {
     pub state: GameState,
     pub ui: UiState,
     pub timers: GameTimers,
+    pub active: ActiveEffects,
     pub settings: GameSettings,
     dragging: bool,
     pointer_controls: bool,
@@ -224,6 +158,7 @@ impl Game {
             state: Menu,
             ui: UiState::default(),
             timers: GameTimers::new(),
+            active: ActiveEffects::default(),
             settings,
             dragging: false,
             pointer_controls: false,
@@ -240,6 +175,7 @@ impl Game {
         self.ui.result = ResultAction::Play;
         self.state = GameState::Playing;
         self.timers = GameTimers::new();
+        self.active = ActiveEffects::default();
     }
 
     pub fn update(&mut self) {
@@ -257,12 +193,11 @@ impl Game {
                 .advance(macroquad::time::get_frame_time());
         }
         match self.state {
-            GameState::Pirates(mut challenge) => {
-                let input = draw::pirates::input(press);
-                if challenge.advance(get_frame_time(), input, &mut self.entities) {
-                    self.resolve_round(false);
+            GameState::Minigame(mut session) => {
+                if session.advance(&mut self.entities, press, get_frame_time()) {
+                    self.resolve_round(None);
                 } else {
-                    self.state = GameState::Pirates(challenge);
+                    self.state = GameState::Minigame(session);
                 }
             }
             GameState::Menu => self.update_main_menu(press),
@@ -400,7 +335,19 @@ impl Game {
             return;
         }
 
-        let tapped = press.and_then(draw::item_at);
+        let page = if is_key_pressed(KeyCode::PageUp) {
+            Some(-1)
+        } else if is_key_pressed(KeyCode::PageDown) {
+            Some(1)
+        } else {
+            press.and_then(draw::page_at)
+        };
+        if let Some(delta) = page {
+            self.ui.gallery.change_page(delta);
+            return;
+        }
+
+        let tapped = press.and_then(|point| draw::item_at(&self.ui.gallery, point));
         if let Some(index) = tapped {
             self.ui.gallery.selected_index = index;
         }
@@ -428,7 +375,7 @@ impl Game {
 
     pub fn draw(&self) {
         match self.state {
-            GameState::Pirates(challenge) => draw::pirates::draw(self, challenge),
+            GameState::Minigame(session) => session.draw(self),
             GameState::Menu => {
                 draw_menu(self.ui.main_menu.selected_option(), &self.textures);
             }
@@ -444,7 +391,7 @@ impl Game {
             }
             GameState::Playing => {
                 self.draw_playing();
-                if self.pointer_controls || self.timers.kenner.is_some() {
+                if self.pointer_controls || self.active.kenner.is_some() {
                     set_default_camera();
                     draw::draw_pause_button();
                 }
@@ -475,94 +422,74 @@ impl Game {
 
     pub fn update_playing(&mut self) {
         self.timers.now += f64::from(get_frame_time());
-        if let Some(effect) = &mut self.timers.kenner
-            && effect.advance(macroquad::time::get_frame_time())
-        {
-            self.timers.kenner = None;
-        }
+        self.active.before_input(get_frame_time());
         self.handle_input();
         self.update_entities();
-        let pirates = self.handle_collision();
-        self.resolve_round(pirates);
+        let session = self.handle_collision();
+        self.resolve_round(session);
     }
 
-    fn resolve_round(&mut self, pirates: bool) {
+    fn resolve_round(&mut self, session: Option<Minigame>) {
         self.state = self.entities.round_state();
-        if pirates && matches!(self.state, GameState::Playing) {
+        if let Some(session) = session
+            && matches!(self.state, GameState::Playing)
+        {
             self.dragging = false;
-            self.state = GameState::Pirates(crate::pirates::Challenge::new(
-                macroquad::rand::gen_range(0, 2),
-            ));
+            self.state = GameState::Minigame(session);
         }
         if matches!(self.state, GameState::LevelCleared | GameState::GameWon) {
             self.entities.effects.celebrate();
         }
     }
 
-    fn handle_collision(&mut self) -> bool {
+    fn handle_collision(&mut self) -> Option<Minigame> {
         handle_site_collision(self);
         handle_top_collision(self);
         handle_paddle_collision(self);
         handle_beer_fountain_collision(self);
-        handle_block_collision(&mut self.entities, self.timers.beamer_remaining > 0.);
+        handle_block_collision(&mut self.entities, self.active.beamer_remaining > 0.);
         update_lava_lamp(
             &mut self.entities,
             macroquad::time::get_frame_time(),
-            self.timers.beer_fountain_end_time > 0.,
+            self.active.beer_fountain_end_time > 0.,
         );
-        let pirates = handle_power_up_collision(self);
-        if self.timers.kenner.is_some() {
+        let session = self.active.collect(
+            &mut self.entities,
+            &self.settings,
+            self.timers.now,
+            self.textures.fire_ball_effects.len(),
+        );
+        if self.active.kenner.is_some() {
             release_sticky_balls(self);
         }
-        pirates
+        session
     }
 
     fn update_entities(&mut self) {
-        update_rainbow_mode(self);
-        update_beer_fountain(self);
-        update_grill(self);
-        update_ball_effects(self);
+        let dt = get_frame_time();
+        self.active
+            .before_movement(&mut self.entities, &self.settings, self.timers.now, dt);
         update_player_position(self);
-        self.entities.player.update_paddle_effects(self.timers.now);
         update_falling_power_ups_position(self);
         self.entities
             .player
-            .clamp_side_boundary_inside_world(self.timers.beer_fountain_end_time > 0.0);
+            .clamp_side_boundary_inside_world(self.active.beer_fountain_end_time > 0.0);
         update_held_ball_positions(self);
         update_ball_previous_position(self);
-        let dt = macroquad::time::get_frame_time();
-        self.timers.beamer_remaining = (self.timers.beamer_remaining - dt).max(0.);
         update_ball_position(&mut self.entities.balls, dt);
         for ball in &self.entities.balls {
             self.entities.effects.trail(ball, dt);
         }
-        if let Some(partybox) = &mut self.timers.partybox {
-            partybox.advance(dt, &mut self.entities.balls);
-            if partybox.finished() {
-                self.timers.partybox = None;
-            }
-        }
-        if let Some(toast) = &mut self.timers.toast {
-            toast.advance(dt, &mut self.entities.balls);
-            if toast.elapsed >= DURATION {
-                self.timers.toast = None;
-            }
-        }
-        if let Some(pool) = &mut self.timers.pool {
-            pool.advance(dt, &mut self.entities.balls);
-            if pool.finished() {
-                self.timers.pool = None;
-            }
-        }
+        self.active.after_movement(&mut self.entities.balls, dt);
         check_ball_out_of_bounds(self);
         increase_speed(self, SPEED_MULTIPLYER);
     }
 
     fn handle_input(&mut self) {
-        let beer_fountain_active = self.timers.beer_fountain_end_time > self.timers.now;
-        if self.timers.kenner.is_some() {
+        let beer_fountain_active = self.active.beer_fountain_end_time > self.timers.now;
+        if self.active.kenner.is_some() {
             self.dragging &= is_mouse_button_down(MouseButton::Left);
-            crate::kenner::steer(
+            crate::power_ups::kenner::steer(
                 &mut self.entities.player,
                 &self.entities.balls,
                 beer_fountain_active,
@@ -626,7 +553,7 @@ mod tests {
 
     #[test]
     fn kraken_can_finish_a_level_or_win_the_game() {
-        use crate::pirates::{Challenge, Input};
+        use crate::minigames::pirates::{Challenge, Input};
         for level in 0..LEVEL_COUNT {
             let mut entities = GameEntities::new(level, 0, &[]);
             for block in entities.blocks.iter_mut().flatten() {
