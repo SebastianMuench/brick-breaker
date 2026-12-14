@@ -1,0 +1,100 @@
+use super::arcade::*;
+use crate::{game::GameTextures, menu::MenuOption};
+use macroquad::prelude::*;
+
+// Leave space for the native Exit button in the same 416 x 480 safe area.
+fn row(index: usize) -> Rect {
+    let extra = (4 - MenuOption::ALL.len()) as f32;
+    Rect::new(
+        -144.,
+        -38. + extra * 20. + index as f32 * (56. + extra * 9.),
+        288.,
+        46.,
+    )
+}
+
+pub fn menu_at(point: Vec2) -> Option<MenuOption> {
+    let point = camera(viewport()).screen_to_world(point);
+    MenuOption::ALL
+        .into_iter()
+        .enumerate()
+        .find_map(|(i, option)| row(i).contains(point).then_some(option))
+}
+
+fn rally(textures: &GameTextures, t: f32, y: f32) {
+    // A cap crosses the paddle between bounces, with a small recoil at contact.
+    let phase = (t * 1.25) % 2.;
+    let x = 96. * ((phase - 1.).abs() - 0.5);
+    let u = phase.fract();
+    let rise = 4. * u * (1. - u);
+    let recoil = 4. * (1. - rise * 3.).max(0.);
+    draw_texture_ex(
+        &textures.paddle,
+        x * 0.6 - 69.,
+        y + recoil,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(vec2(138., 49.)),
+            ..Default::default()
+        },
+    );
+    draw_texture_ex(
+        &textures.ball,
+        x - 12.,
+        y - 16. - 37. * rise + recoil,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(Vec2::splat(24.)),
+            rotation: t * 4.,
+            ..Default::default()
+        },
+    );
+}
+
+fn icon(option: MenuOption) -> [u8; 7] {
+    match option {
+        MenuOption::Play => [16, 24, 30, 31, 30, 24, 16],
+        MenuOption::Settings => [4, 21, 14, 27, 14, 21, 4],
+        MenuOption::ItemOverview => [27, 27, 27, 0, 27, 27, 27],
+        #[cfg(not(target_arch = "wasm32"))]
+        MenuOption::Exit => [28, 16, 18, 23, 18, 16, 28],
+    }
+}
+
+pub fn draw_menu(selected: MenuOption, textures: &GameTextures) {
+    let t = get_time() as f32;
+    backdrop(true, t);
+    let start = row(0).y;
+    pixel_title("SEP PONG", start - 180., 8.);
+    rally(textures, t, start - 56.);
+    let hovered = menu_at(mouse_position().into());
+    for (i, option) in MenuOption::ALL.into_iter().enumerate() {
+        let rect = row(i);
+        let (mid, text) = menu_button(rect, selected == option, hovered == Some(option));
+        pixels(&icon(option), rect.x + 18., mid - 10.5, 3., text);
+        label(option.label(), 0., mid, 25, text);
+    }
+    let bottom = row(MenuOption::ALL.len() - 1).bottom();
+    label("Tap or use arrows and Enter", 0., bottom + 25., 17, WHITE);
+    label(
+        "Drag to move, lift to release sticky balls",
+        0.,
+        bottom + 45.,
+        15,
+        color_u8!(172, 186, 219, 255),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_fits_between_title_and_hints() {
+        assert!(row(0).y - 180. >= -240.);
+        for i in 1..MenuOption::ALL.len() {
+            assert!(row(i - 1).bottom() + 5. < row(i).y);
+        }
+        assert!(row(MenuOption::ALL.len() - 1).bottom() + 55. <= 240.);
+    }
+}

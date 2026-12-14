@@ -1,27 +1,9 @@
+use super::arcade::*;
 use crate::{game::GameEntities, levels::LEVEL_COUNT, menu::ResultAction};
 use macroquad::prelude::*;
 
 const PLAY: Rect = Rect::new(-138., 61., 276., 52.);
 const MENU: Rect = Rect::new(-138., 130., 276., 52.);
-const NIGHT: Color = color_u8!(13, 16, 35, 255);
-const INK: Color = color_u8!(22, 21, 40, 255);
-const GOLD: Color = color_u8!(255, 202, 63, 255);
-const CORAL: Color = color_u8!(255, 101, 109, 255);
-
-// Render and hit-test in a centered area at least 416 by 480 units.
-fn viewport() -> Rect {
-    let size = vec2(screen_width(), screen_height());
-    let extent = size * (416. / size.x).max(480. / size.y);
-    Rect::new(-extent.x / 2., -extent.y / 2., extent.x, extent.y)
-}
-
-fn camera(view: Rect) -> Camera2D {
-    Camera2D {
-        zoom: vec2(2. / view.w, 2. / view.h),
-        ..Default::default()
-    }
-}
-
 pub fn action_at(point: Vec2) -> Option<ResultAction> {
     let p = camera(viewport()).screen_to_world(point);
     if PLAY.contains(p) {
@@ -104,17 +86,6 @@ fn emblem(won: bool, accent: Color, shadow: Color, t: f32) {
     }
 }
 
-fn label(text: &str, x: f32, y: f32, size: u16, color: Color) {
-    let m = measure_text(text, None, size, 1.);
-    draw_text(
-        text,
-        x - m.width / 2.,
-        y + m.offset_y - m.height / 2.,
-        size as f32,
-        color,
-    );
-}
-
 fn button(
     rect: Rect,
     title: &str,
@@ -124,19 +95,7 @@ fn button(
     text: Color,
     hover: bool,
 ) {
-    let y = rect.y - if hover { 2. } else { 0. };
-    for (top, color) in [(rect.y + 5., shadow), (y, fill)] {
-        draw_rectangle(rect.x + 4., top, rect.w - 8., rect.h, color);
-        draw_rectangle(rect.x, top + 4., rect.w, rect.h - 8., color);
-    }
-    let mid = y + rect.h / 2.;
-    draw_rectangle(
-        rect.x + 4.,
-        y,
-        rect.w - 8.,
-        3.,
-        Color::new(1., 1., 1., 0.22),
-    );
+    let mid = button_face(rect, fill, shadow, hover);
     if !key.is_empty() {
         draw_rectangle(53., mid - 12., 68., 24., Color::new(0., 0., 0., 0.14));
         label(key, 87., mid, 19, text);
@@ -145,12 +104,15 @@ fn button(
 }
 
 pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
-    let view = viewport();
-    set_camera(&camera(view));
-    clear_background(NIGHT);
     let t = get_time() as f32;
+    backdrop(won, t);
     let (title, action, accent, shadow) = if won {
-        ("VICTORY!", "Play again", GOLD, color_u8!(193, 99, 21, 255))
+        (
+            "VICTORY!",
+            "Play again",
+            ARCADE_GOLD,
+            color_u8!(193, 99, 21, 255),
+        )
     } else {
         (
             "GAME OVER",
@@ -159,21 +121,6 @@ pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
             color_u8!(167, 41, 71, 255),
         )
     };
-    // Deterministic particles leave the gameplay random sequence untouched.
-    for i in 0..96 {
-        let n = i as f32;
-        let x = view.x + (n * 0.618034).fract() * view.w;
-        let y = view.y + (n * 0.7548777 + t * (0.03 + n % 5. * 0.02)).fract() * view.h;
-        if x.abs() < 185. && y.abs() < 195. {
-            continue;
-        }
-        if won {
-            let color = [accent, CORAL, SKYBLUE, WHITE][i % 4];
-            draw_rectangle(x, y, 4., 4. + 4. * (t * 3. + n).sin(), color);
-        } else {
-            draw_rectangle(x, y, 3., 3., color_u8!(72, 66, 100, 255));
-        }
-    }
     emblem(won, accent, shadow, t);
     label(title, 0., -27., 62, shadow);
     label(title, 0., -31., 62, accent);
@@ -198,17 +145,7 @@ pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
         ResultAction::Play => PLAY,
         ResultAction::Menu => MENU,
     };
-    let mid = focus.y + focus.h / 2.;
-    for i in 0..4 {
-        let step = i as f32 * 4.;
-        draw_rectangle(
-            focus.x - 26. + step,
-            mid - 14. + step,
-            4.,
-            28. - 2. * step,
-            WHITE,
-        );
-    }
+    cursor(focus);
     button(
         PLAY,
         action,

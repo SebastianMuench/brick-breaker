@@ -73,7 +73,7 @@ finger to release sticky balls. Tap the pause icon in the top right, then
 tap anywhere to resume. After a round, tap to continue.
 
 Tap settings rows to cycle values or gallery cards to toggle items. Tap
-the bottom hint to go back. Keyboard controls still work.
+Back to return to the main menu. Keyboard controls still work.
 
 ## Embedding the WebAssembly build
 

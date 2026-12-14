@@ -331,11 +331,12 @@ impl Game {
         }
 
         let tapped = press.and_then(draw::setting_at);
-        if let Some(option) = tapped {
+        if let Some((option, _)) = tapped {
             self.ui.settings_menu.selected_option = option;
         }
         let selected_option = self.ui.settings_menu.selected_option();
-        let select_previous = is_key_pressed(KeyCode::Left);
+        let select_previous =
+            is_key_pressed(KeyCode::Left) || tapped.is_some_and(|(_, previous)| previous);
         let select_next =
             tapped.is_some() || is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Enter);
 
@@ -395,11 +396,9 @@ impl Game {
     pub fn draw(&self) {
         match self.state {
             GameState::Menu => {
-                draw::set_ui_camera();
-                draw_menu(self.ui.main_menu.selected_option());
+                draw_menu(self.ui.main_menu.selected_option(), &self.textures);
             }
             GameState::ItemOverview => {
-                draw::set_ui_camera();
                 draw_item_overview(
                     &self.ui.gallery,
                     &self.textures,
@@ -407,7 +406,6 @@ impl Game {
                 );
             }
             GameState::Settings => {
-                draw::set_ui_camera();
                 draw_settings(&self.ui.settings_menu, &self.settings);
             }
             GameState::Playing => {
