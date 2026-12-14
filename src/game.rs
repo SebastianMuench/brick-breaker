@@ -8,6 +8,7 @@ use crate::{
     levels::{Board, LEVEL_COUNT, new_board},
     menu::{MenuOption, UiState},
     partybox::PartyBox,
+    pool::Pool,
     settings::{GameSettings, SettingOption},
     state::GameState::{self, Menu},
     system::*,
@@ -78,15 +79,19 @@ pub struct GameTextures {
     pub beer_fountain_splash: Texture2D,
     pub upright_beer_bottle: Texture2D,
     pub sticky_paddle_power_up: Texture2D,
+    pub pool: Texture2D,
     pub partybox: Texture2D,
     pub cowbell: Texture2D,
     pub toast_sheet: Texture2D,
+    pub beamer: Texture2D,
     pub grill_power_up: Texture2D,
     pub charcoal_block_sheet: Texture2D,
 }
 
 impl GameTextures {
     pub async fn load() -> Self {
+        let beamer = load_texture("assets/beamer-power-up.png").await.unwrap();
+        beamer.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
             paddle: load_texture("assets/yachter.png").await.unwrap(),
             block: load_texture("assets/block.png").await.unwrap(),
@@ -114,9 +119,11 @@ impl GameTextures {
             sticky_paddle_power_up: load_texture("assets/camel-balls-power-up.png")
                 .await
                 .unwrap(),
+            pool: load_texture("assets/pool-power-up.png").await.unwrap(),
             partybox: load_texture("assets/partybox-300.png").await.unwrap(),
             cowbell: load_texture("assets/cowbell-power-up.png").await.unwrap(),
             toast_sheet: load_texture("assets/yachter-toast.png").await.unwrap(),
+            beamer,
             grill_power_up: load_texture("assets/grill-power-up.png").await.unwrap(),
             charcoal_block_sheet: load_texture("assets/charcoal-block-sheet.png")
                 .await
@@ -132,8 +139,10 @@ impl GameTextures {
             PowerUp::FireBall => &self.fire_ball_power_up,
             PowerUp::BeerFountain => &self.beer_fountain_splash,
             PowerUp::StickyPaddle => &self.sticky_paddle_power_up,
+            PowerUp::Pool => &self.pool,
             PowerUp::PartyBox => &self.partybox,
             PowerUp::Cowbell => &self.cowbell,
+            PowerUp::Beamer => &self.beamer,
             PowerUp::Grill => &self.grill_power_up,
         }
     }
@@ -147,6 +156,8 @@ pub struct GameTimers {
     pub beer_fountain_splash_end_time: f64,
     pub grill_end_time: f64,
     pub toast: Option<Toast>,
+    pub pool: Option<Pool>,
+    pub beamer_remaining: f32,
     pub partybox: Option<PartyBox>,
 }
 
@@ -159,6 +170,8 @@ impl GameTimers {
             beer_fountain_splash_end_time: 0.0,
             grill_end_time: 0.0,
             toast: None,
+            pool: None,
+            beamer_remaining: 0.,
             partybox: None,
         }
     }
@@ -393,7 +406,7 @@ impl Game {
         handle_top_collision(self);
         handle_paddle_collision(self);
         handle_beer_fountain_collision(self);
-        handle_block_collision(&mut self.entities);
+        handle_block_collision(&mut self.entities, self.timers.beamer_remaining > 0.);
         handle_power_up_collision(self);
     }
 
@@ -411,6 +424,7 @@ impl Game {
         update_held_ball_positions(self);
         update_ball_previous_position(self);
         let dt = macroquad::time::get_frame_time();
+        self.timers.beamer_remaining = (self.timers.beamer_remaining - dt).max(0.);
         update_ball_position(&mut self.entities.balls, dt);
         if let Some(partybox) = &mut self.timers.partybox {
             partybox.advance(dt, &mut self.entities.balls);
@@ -422,6 +436,12 @@ impl Game {
             toast.advance(dt, &mut self.entities.balls);
             if toast.elapsed >= DURATION {
                 self.timers.toast = None;
+            }
+        }
+        if let Some(pool) = &mut self.timers.pool {
+            pool.advance(dt, &mut self.entities.balls);
+            if pool.finished() {
+                self.timers.pool = None;
             }
         }
         check_ball_out_of_bounds(self);

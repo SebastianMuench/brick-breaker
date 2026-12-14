@@ -41,7 +41,7 @@ pub struct ItemInfo {
     pub description: &'static str,
 }
 
-pub const POWER_UP_CATALOG: [ItemInfo; 9] = [
+pub const POWER_UP_CATALOG: [ItemInfo; 11] = [
     ItemInfo {
         power_up: PowerUp::ExtraBall,
         name: "Extra Ball",
@@ -86,6 +86,16 @@ pub const POWER_UP_CATALOG: [ItemInfo; 9] = [
         power_up: PowerUp::PartyBox,
         name: "JBL PartyBox 300",
         description: "Eight bass waves briefly slow the balls they touch.",
+    },
+    ItemInfo {
+        power_up: PowerUp::Pool,
+        name: "Pool",
+        description: "Rising water bounces balls back for eight seconds.",
+    },
+    ItemInfo {
+        power_up: PowerUp::Beamer,
+        name: "Beamer",
+        description: "Mirrors balls for 12s. Only catch the real ones.",
     },
 ];
 
@@ -184,6 +194,17 @@ mod tests {
         gallery.move_down();
         gallery.move_right();
         assert_eq!(gallery.selected_index(), 8);
+    }
+
+    #[test]
+    fn gallery_can_reach_the_pool_and_beamer() {
+        let mut gallery = GalleryState::default();
+        for _ in 0..3 {
+            gallery.move_down();
+        }
+        assert!(matches!(gallery.selected_item().power_up, PowerUp::Pool));
+        gallery.move_right();
+        assert!(matches!(gallery.selected_item().power_up, PowerUp::Beamer));
     }
 
     #[test]

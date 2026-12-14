@@ -2,7 +2,9 @@ use macroquad::prelude::*;
 
 use crate::{
     BLOCKS_H, BLOCKS_W, PADDLE_MOVE_DELTA, WORLD_H, WORLD_W,
-    entities::{Ball, BallEffect, BlockCoordinates, FallingPowerUp, PowerUp, Rect as EntityRect},
+    entities::{
+        Ball, BallEffect, Block, BlockCoordinates, FallingPowerUp, PowerUp, Rect as EntityRect,
+    },
     game::{Game, GameEntities},
 };
 
@@ -11,10 +13,32 @@ const MAX_HORIZONTAL_BOUNCE_RATIO: f32 = 0.85;
 const PADDLE_STILL_EPSILON: f32 = 0.01;
 const BEER_FOUNTAIN_PUSH_SPEED: f32 = WORLD_H * 0.003;
 
-pub fn handle_block_collision(entities: &mut GameEntities) {
+pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
+    // Resolve every real bounce before a projection can remove its target.
+    let mut projected_hits = Vec::new();
     for ball in &mut entities.balls {
+        let previous = std::mem::take(&mut ball.projection_contacts);
         if ball.is_held() {
             continue;
+        }
+        let fire = matches!(ball.ball_effect, BallEffect::Fire { .. });
+
+        // Sample before bounce correction pushes the ball clear of the row.
+        if beamer && let Some(x) = ball.projection_x() {
+            for (j, row) in entities.blocks.iter().enumerate() {
+                for (i, block) in row.iter().enumerate() {
+                    if block.hits_left == 0
+                        || !block_collides(x, ball.y, ball.radius, &calculate_block_rect(i, j))
+                    {
+                        continue;
+                    }
+                    let bit = 1 << i;
+                    ball.projection_contacts[j] |= bit;
+                    if previous[j] & bit == 0 || fire {
+                        projected_hits.push((i, j, fire));
+                    }
+                }
+            }
         }
 
         'rows: for (j, row) in entities.blocks.iter_mut().enumerate() {
@@ -23,25 +47,39 @@ pub fn handle_block_collision(entities: &mut GameEntities) {
                     continue;
                 }
                 let rect = calculate_block_rect(i, j);
-                if !block_collides(ball, &rect) {
-                    continue;
-                }
-
-                let piercing = matches!(ball.ball_effect, BallEffect::Fire { .. });
-                block.hits_left = if piercing { 0 } else { block.hits_left - 1 };
-                if block.hits_left == 0 {
-                    spawn_falling_power_up(
-                        &mut entities.falling_power_ups,
-                        rect,
-                        block.power_up.take(),
-                    );
-                }
-                if !piercing {
-                    bounce_off_block(ball, rect);
-                    break 'rows;
+                if block_collides(ball.x, ball.y, ball.radius, &rect) {
+                    hit_block(block, rect, fire, &mut entities.falling_power_ups);
+                    if !fire {
+                        bounce_off_block(ball, rect);
+                        break 'rows;
+                    }
                 }
             }
         }
+    }
+
+    for (i, j, fire) in projected_hits {
+        let block = &mut entities.blocks[j][i];
+        if block.hits_left > 0 {
+            hit_block(
+                block,
+                calculate_block_rect(i, j),
+                fire,
+                &mut entities.falling_power_ups,
+            );
+        }
+    }
+}
+
+fn hit_block(
+    block: &mut Block,
+    rect: BlockCoordinates,
+    fire: bool,
+    drops: &mut Vec<FallingPowerUp>,
+) {
+    block.hits_left = if fire { 0 } else { block.hits_left - 1 };
+    if block.hits_left == 0 {
+        spawn_falling_power_up(drops, rect, block.power_up.take());
     }
 }
 
@@ -101,6 +139,22 @@ fn spawn_falling_power_up(
             power_up,
             velocity_y,
         },
+        PowerUp::Beamer => FallingPowerUp {
+            x: center_x - 24.,
+            y: center_y - 15.,
+            width: 48.,
+            height: 30.,
+            power_up,
+            velocity_y,
+        },
+        PowerUp::Pool => FallingPowerUp {
+            x: center_x - 27.,
+            y: center_y - 12.,
+            width: 54.,
+            height: 24.,
+            power_up,
+            velocity_y,
+        },
         PowerUp::PartyBox => FallingPowerUp {
             x: center_x - 14.,
             y: center_y - 28.,
@@ -136,11 +190,11 @@ pub fn calculate_block_rect(i: usize, j: usize) -> BlockCoordinates {
     }
 }
 
-pub fn block_collides(ball: &Ball, block: &BlockCoordinates) -> bool {
-    ball.x + ball.radius > block.x
-        && ball.x - ball.radius < block.x + block.width
-        && ball.y + ball.radius > block.y
-        && ball.y - ball.radius < block.y + block.height
+fn block_collides(x: f32, y: f32, radius: f32, block: &BlockCoordinates) -> bool {
+    x + radius > block.x
+        && x - radius < block.x + block.width
+        && y + radius > block.y
+        && y - radius < block.y + block.height
 }
 
 pub fn handle_site_collision(game: &mut Game) {
@@ -327,6 +381,7 @@ mod tests {
             velocity_y,
             ball_effect: BallEffect::Normal,
             slow_remaining: 0.,
+            projection_contacts: Default::default(),
             held_by_paddle: None,
         }
     }
@@ -347,10 +402,10 @@ mod tests {
         let mut entities = reinforced_board();
         for remaining in [2, 1, 0] {
             entities.balls[0] = ball_at(25., 29., 0., -1.);
-            handle_block_collision(&mut entities);
+            handle_block_collision(&mut entities, false);
             assert_eq!(entities.balls[0].velocity_y, 1.);
             // A ball sitting flush against the brick must not hit it again.
-            handle_block_collision(&mut entities);
+            handle_block_collision(&mut entities, false);
             assert_eq!(entities.blocks[0][0].hits_left, remaining);
             assert_eq!(
                 entities.falling_power_ups.len(),
@@ -363,7 +418,7 @@ mod tests {
     fn simultaneous_balls_each_damage_the_brick() {
         let mut entities = reinforced_board();
         entities.balls = vec![ball_at(15., 29., 0., -1.), ball_at(35., 29., 0., -1.)];
-        handle_block_collision(&mut entities);
+        handle_block_collision(&mut entities, false);
         assert_eq!(entities.blocks[0][0].hits_left, 1);
         assert!(entities.balls.iter().all(|b| b.velocity_y > 0.));
     }
@@ -378,11 +433,98 @@ mod tests {
             animation: crate::entities::Animation::new(4, 0.1),
         };
         entities.balls[0] = ball;
-        handle_block_collision(&mut entities);
+        handle_block_collision(&mut entities, false);
         assert_eq!(entities.blocks[0][0].hits_left, 0);
         assert_eq!(entities.blocks[0][1].hits_left, 0);
         assert_eq!(entities.balls[0].velocity_y, -1.);
         assert_eq!(entities.falling_power_ups.len(), 2);
+    }
+
+    #[test]
+    fn projection_hits_once_per_contact_without_bouncing() {
+        let mut game = reinforced_board();
+        game.balls[0] = ball_at(WORLD_W - 25., 29., 1., -2.);
+        handle_block_collision(&mut game, false);
+        assert_eq!(game.blocks[0][0].hits_left, 3);
+        for remaining in [2, 1, 0] {
+            handle_block_collision(&mut game, true);
+            handle_block_collision(&mut game, true);
+            assert_eq!(game.blocks[0][0].hits_left, remaining);
+            let ball = &mut game.balls[0];
+            assert_eq!((ball.velocity_x, ball.velocity_y), (1., -2.));
+            assert_eq!((ball.x, ball.y), (WORLD_W - 25., 29.));
+            ball.y = 31.;
+            handle_block_collision(&mut game, true);
+            game.balls[0].y = 29.;
+        }
+        assert_eq!(game.falling_power_ups.len(), 1);
+        assert!(matches!(game.falling_power_ups[0].power_up, PowerUp::Grill));
+    }
+
+    #[test]
+    fn projection_cannot_preempt_another_balls_bounce() {
+        let mut game = reinforced_board();
+        game.blocks[0][0].hits_left = 1;
+        game.balls = vec![
+            ball_at(WORLD_W - 25., 29., 0., -1.),
+            ball_at(25., 29., 0., -1.),
+        ];
+        handle_block_collision(&mut game, true);
+        assert_eq!(game.balls[0].velocity_y, -1.);
+        assert_eq!(game.balls[1].velocity_y, 1.);
+        assert_eq!(game.falling_power_ups.len(), 1);
+    }
+
+    #[test]
+    fn mirror_uses_position_before_real_bounce() {
+        let mut game = reinforced_board();
+        game.blocks[0][BLOCKS_W - 1] = game.blocks[0][0];
+        game.balls[0] = ball_at(25., 29., 0., -1.);
+        handle_block_collision(&mut game, true);
+        assert_eq!(game.blocks[0][0].hits_left, 2);
+        assert_eq!(game.blocks[0][BLOCKS_W - 1].hits_left, 2);
+        assert_eq!(game.balls[0].velocity_y, 1.);
+    }
+
+    #[test]
+    fn contacts_follow_each_ball_through_loss_hold_and_release() {
+        let mut game = reinforced_board();
+        game.balls = vec![ball_at(WORLD_W - 25., 29., 0., -1.); 2];
+        handle_block_collision(&mut game, true);
+        assert_eq!(game.blocks[0][0].hits_left, 1);
+        game.balls.remove(0);
+        handle_block_collision(&mut game, true);
+        assert_eq!(game.blocks[0][0].hits_left, 1);
+        game.balls[0].hold_on_paddle(EntityRect {
+            x: WORLD_W - 50.,
+            y: 34.,
+            width: 50.,
+            height: 10.,
+        });
+        assert!(game.balls[0].projection_x().is_none());
+        handle_block_collision(&mut game, true);
+        assert_eq!(game.blocks[0][0].hits_left, 1);
+        release_sticky_ball(&mut game.balls[0], 0.);
+        handle_block_collision(&mut game, true);
+        assert_eq!(game.blocks[0][0].hits_left, 0);
+    }
+
+    #[test]
+    fn projected_fire_burns_through_both_bricks_during_contact() {
+        let mut game = reinforced_board();
+        game.blocks[0][1] = game.blocks[0][0];
+        game.balls[0] = ball_at(WORLD_W - 50., 29., 0., -1.);
+        handle_block_collision(&mut game, true);
+        assert_eq!(game.blocks[0][1].hits_left, 2);
+        game.balls[0].ball_effect = BallEffect::Fire {
+            expires_at: 20.,
+            animation: crate::entities::Animation::new(4, 0.1),
+        };
+        handle_block_collision(&mut game, true);
+        assert_eq!(game.blocks[0][0].hits_left, 0);
+        assert_eq!(game.blocks[0][1].hits_left, 0);
+        assert_eq!(game.falling_power_ups.len(), 2);
+        assert_eq!(game.balls[0].velocity_y, -1.);
     }
 
     #[test]

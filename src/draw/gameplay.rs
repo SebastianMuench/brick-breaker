@@ -39,6 +39,9 @@ pub fn draw_game(game: &Game) {
             ..Default::default()
         },
     );
+    if let Some(pool) = &game.timers.pool {
+        super::pool::draw_pool(pool);
+    }
     draw_player(game, color);
 
     for (j, row) in game.entities.blocks.iter().enumerate().take(BLOCKS_H) {
@@ -120,6 +123,10 @@ pub fn draw_game(game: &Game) {
         .and_then(|toast| toast.current_sweep())
     {
         super::toast::draw_toast(&game.textures.toast_sheet, time, caption);
+    }
+
+    if game.timers.beamer_remaining > 0. {
+        super::beamer::draw_beamer(game);
     }
 
     for ball in game.entities.balls.iter() {

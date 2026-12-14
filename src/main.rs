@@ -8,6 +8,7 @@ mod game;
 mod levels;
 mod menu;
 mod partybox;
+mod pool;
 mod settings;
 mod state;
 mod system;

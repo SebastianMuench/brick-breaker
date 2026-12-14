@@ -403,7 +403,21 @@ fn draw_gallery_card(
     let icon_size = (height * 0.58).min(layout.card_width * 0.52);
     let icon_x = x + (layout.card_width - icon_size) / 2.0;
 
-    if matches!(item.power_up, PowerUp::PartyBox) {
+    if matches!(item.power_up, PowerUp::Pool | PowerUp::Beamer) {
+        let texture = textures.power_up(item.power_up);
+        let width = (icon_size * texture.width() / texture.height()).min(layout.card_width * 0.9);
+        let size = Vec2::new(width, width * texture.height() / texture.width());
+        draw_texture_ex(
+            texture,
+            x + (layout.card_width - width) / 2.,
+            y + height * 0.08 + (icon_size - size.y) / 2.,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(size),
+                ..Default::default()
+            },
+        );
+    } else if matches!(item.power_up, PowerUp::PartyBox) {
         super::partybox::draw_speaker(
             &textures.partybox,
             Vec2::new(

@@ -83,6 +83,8 @@ fn apply_collected_power_up(
                     expires_at: get_time() + 30.0,
                 });
         }
+        PowerUp::Beamer => game.timers.beamer_remaining = 12.,
+        PowerUp::Pool => game.timers.pool.get_or_insert_default().refresh(),
         PowerUp::PartyBox => game.timers.partybox = Some(Default::default()),
         PowerUp::Cowbell => game.timers.toast = Some(Default::default()),
         PowerUp::Grill => {

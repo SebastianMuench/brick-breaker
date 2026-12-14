@@ -1,5 +1,7 @@
+mod beamer;
 mod gameplay;
 mod partybox;
+mod pool;
 mod toast;
 mod ui;
 

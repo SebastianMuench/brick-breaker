@@ -112,6 +112,7 @@ mod tests {
             velocity_y: 0.6,
             ball_effect: BallEffect::Normal,
             slow_remaining: 0.,
+            projection_contacts: Default::default(),
             held_by_paddle: None,
         };
         ball.hold_on_paddle(paddle_hitbox);

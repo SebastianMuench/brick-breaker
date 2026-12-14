@@ -243,6 +243,8 @@ pub struct Ball {
     pub velocity_y: f32,
     pub ball_effect: BallEffect,
     pub slow_remaining: f32,
+    // One bit per brick column in each row of the 10x10 board.
+    pub projection_contacts: [u16; crate::BLOCKS_H],
     pub held_by_paddle: Option<HeldBall>,
 }
 
@@ -263,8 +265,14 @@ impl Ball {
             velocity_y: speed * angle.sin(),
             ball_effect: BallEffect::Normal,
             slow_remaining: 0.,
+            projection_contacts: Default::default(),
             held_by_paddle: None,
         }
+    }
+
+    pub fn projection_x(&self) -> Option<f32> {
+        (!self.is_held() && (self.velocity_x != 0. || self.velocity_y != 0.))
+            .then_some(WORLD_W - self.x)
     }
 
     pub fn is_held(&self) -> bool {
@@ -321,28 +329,12 @@ impl Block {
     }
 
     pub fn get_random_power_up(drop_chance: u32) -> Option<PowerUp> {
-        let random_value: u32 = rand::gen_range(1, 100);
-        if random_value < drop_chance {
-            Some(PowerUp::ExtraBall)
-        } else if random_value < drop_chance * 2 {
-            Some(PowerUp::PaddleExpand)
-        } else if random_value < drop_chance * 3 {
-            Some(PowerUp::RainbowMode)
-        } else if random_value < drop_chance * 4 {
-            Some(PowerUp::FireBall)
-        } else if random_value < drop_chance * 5 {
-            Some(PowerUp::BeerFountain)
-        } else if random_value < drop_chance * 6 {
-            Some(PowerUp::StickyPaddle)
-        } else if random_value < drop_chance * 7 {
-            Some(PowerUp::Grill)
-        } else if random_value < drop_chance * 8 {
-            Some(PowerUp::Cowbell)
-        } else if random_value < drop_chance * 9 {
-            Some(PowerUp::PartyBox)
-        } else {
-            None
+        // Preserve the original nine-item drop odds as the catalog grows.
+        if rand::gen_range(1, 100) >= drop_chance * 9 {
+            return None;
         }
+        let items = &crate::menu::POWER_UP_CATALOG;
+        Some(items[rand::gen_range(0, items.len())].power_up)
     }
 }
 
@@ -357,6 +349,8 @@ pub enum PowerUp {
     Grill,
     Cowbell,
     PartyBox,
+    Pool,
+    Beamer,
 }
 
 #[derive(Clone, Copy)]
@@ -473,6 +467,7 @@ mod tests {
             velocity_y: 0.8,
             ball_effect: BallEffect::Normal,
             slow_remaining: 0.,
+            projection_contacts: Default::default(),
             held_by_paddle: None,
         };
         let first_hitbox = Rect {

@@ -21,13 +21,15 @@ references of my friend group.
 - [x] three progressively harder levels
 - [x] multi-hit bricks
 - [x] add a menu
+- [ ] create background music
 - [ ] improve bear fountain animation
 - [ ] more power ups
   - [x] cowbell (Yachter toast that knocks balls upward)
   - [ ] fliesentisch (wichtig! not sure what this should do yet)
-  - [ ] beamer
-  - [ ] pool
+  - [x] Beamer (mirrored balls break bricks for 12 seconds)
+  - [x] pool (rising water bounces balls back for eight seconds)
   - [x] JBL PartyBox 300 (alternating bass waves briefly slow balls on contact)
+  - [ ] Mo power up (music skips and cycles between louder and quieter)
 
 ## Levels
 
@@ -39,6 +41,13 @@ only when a brick breaks.
 Tap or press Space after each round to advance, retry the current board
 after a loss, or replay from level one after winning. Each board starts
 with a fresh paddle and ball. Your item frequency setting carries over.
+
+## Beamer
+
+Catch the bottle caps and let their violet projections pass through bricks.
+Each projection deals one hit per contact, or breaks the brick immediately
+with Fire Ball. Sticky Paddle hides a projection until release. Another
+Beamer resets the 12-second timer. Pausing freezes the countdown.
 
 ## Playing on a phone
 
