@@ -79,6 +79,33 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
     }
 }
 
+pub fn update_lava_lamp(entities: &mut GameEntities, dt: f32, fountain: bool) {
+    use crate::lava_lamp::RADIUS;
+    let paddle = entities.player.active_hitbox(fountain);
+    entities.lava_lamp.advance(dt, paddle, |pos| {
+        if pos.y - RADIUS >= WORLD_H / 2. {
+            return false;
+        }
+        for (j, row) in entities.blocks.iter_mut().enumerate().rev() {
+            for (i, block) in row.iter_mut().enumerate() {
+                let rect = calculate_block_rect(i, j);
+                if block.hits_left > 0 && block_collides(pos.x, pos.y, RADIUS, &rect) {
+                    hit_block(
+                        block,
+                        rect,
+                        false,
+                        &mut entities.effects,
+                        &mut entities.falling_power_ups,
+                    );
+                    entities.effects.lava_splash(pos);
+                    return true;
+                }
+            }
+        }
+        false
+    });
+}
+
 fn hit_block(
     block: &mut Block,
     rect: BlockCoordinates,
@@ -162,6 +189,14 @@ fn spawn_falling_power_up(
             y: center_y - 12.,
             width: 54.,
             height: 24.,
+            power_up,
+            velocity_y,
+        },
+        PowerUp::LavaLamp => FallingPowerUp {
+            x: center_x - 12.,
+            y: center_y - 32.,
+            width: 24.,
+            height: 64.,
             power_up,
             velocity_y,
         },

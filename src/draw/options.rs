@@ -25,7 +25,7 @@ fn card(view: Rect, index: usize) -> Rect {
         -width / 2. + (index % GALLERY_COLUMNS) as f32 * step_x,
         -height / 2. + 63. + (index / GALLERY_COLUMNS) as f32 * step_y,
         step_x - 10.,
-        step_y - 11.,
+        step_y - 9.,
     )
 }
 
@@ -117,8 +117,8 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
             (color_u8!(34, 38, 61, 255), BLACK, MUTED)
         };
         let mid = button_face(rect, face, shadow, hover == Some(i));
-        let center = vec2(rect.center().x, mid - 9.);
-        let size = (rect.h - 25.).min(55.);
+        let center = vec2(rect.center().x, mid - 8.);
+        let size = (rect.h - 20.).min(55.);
         draw_icon(textures, item.power_up, center, size, t, active || selected);
         let status = vec2(rect.right() - 19., mid - rect.h / 2. + 12.);
         draw_rectangle(status.x - 15., status.y - 8., 30., 16., INK);
@@ -147,6 +147,15 @@ fn draw_icon(textures: &GameTextures, item: PowerUp, center: Vec2, height: f32, 
         return;
     }
     let texture = textures.power_up(item);
+    let tint = if lit {
+        WHITE
+    } else {
+        Color::new(0.65, 0.65, 0.75, 0.6)
+    };
+    if item == PowerUp::LavaLamp {
+        super::lava_lamp::draw_lamp(texture, center, height, t, tint);
+        return;
+    }
     let aspect = texture.width() / texture.height();
     let width = (height * aspect).min(76.);
     let size = vec2(width, width / aspect);
@@ -155,11 +164,7 @@ fn draw_icon(textures: &GameTextures, item: PowerUp, center: Vec2, height: f32, 
         texture,
         pos.x,
         pos.y,
-        if lit {
-            WHITE
-        } else {
-            Color::new(0.65, 0.65, 0.75, 0.6)
-        },
+        tint,
         DrawTextureParams {
             dest_size: Some(size),
             ..Default::default()

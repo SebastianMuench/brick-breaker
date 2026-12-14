@@ -27,6 +27,7 @@ use macroquad::{
 
 #[derive(Clone)]
 pub struct GameEntities {
+    pub lava_lamp: crate::lava_lamp::LavaLamp,
     pub effects: draw::particles::Effects,
     pub player: Paddle,
     pub balls: Vec<Ball>,
@@ -38,6 +39,7 @@ pub struct GameEntities {
 impl GameEntities {
     pub fn new(level: usize, drop_chance: u32, items: &[PowerUp]) -> Self {
         GameEntities {
+            lava_lamp: Default::default(),
             effects: Default::default(),
             player: Paddle::new(),
             balls: vec![Ball::new()],
@@ -82,6 +84,7 @@ pub struct GameTextures {
     pub sticky_paddle_power_up: Texture2D,
     pub pool: Texture2D,
     pub partybox: Texture2D,
+    pub lava_lamp: Texture2D,
     pub kenner: Texture2D,
     pub kenner_puppet: Texture2D,
     pub cowbell: Texture2D,
@@ -93,6 +96,8 @@ pub struct GameTextures {
 
 impl GameTextures {
     pub async fn load() -> Self {
+        let lava_lamp = load_texture("assets/lava-lamp-power-up.png").await.unwrap();
+        lava_lamp.set_filter(macroquad::texture::FilterMode::Nearest);
         let kenner = load_texture("assets/kenner-power-up.png").await.unwrap();
         let kenner_puppet = load_texture("assets/kenner-puppet.png").await.unwrap();
         kenner.set_filter(macroquad::texture::FilterMode::Nearest);
@@ -128,6 +133,7 @@ impl GameTextures {
             partybox: load_texture("assets/partybox-300.png").await.unwrap(),
             cowbell: load_texture("assets/cowbell-power-up.png").await.unwrap(),
             toast_sheet: load_texture("assets/yachter-toast.png").await.unwrap(),
+            lava_lamp,
             kenner,
             kenner_puppet,
             beamer,
@@ -148,6 +154,7 @@ impl GameTextures {
             PowerUp::StickyPaddle => &self.sticky_paddle_power_up,
             PowerUp::Pool => &self.pool,
             PowerUp::PartyBox => &self.partybox,
+            PowerUp::LavaLamp => &self.lava_lamp,
             PowerUp::Kenner => &self.kenner,
             PowerUp::Cowbell => &self.cowbell,
             PowerUp::Beamer => &self.beamer,
@@ -472,6 +479,11 @@ impl Game {
         handle_paddle_collision(self);
         handle_beer_fountain_collision(self);
         handle_block_collision(&mut self.entities, self.timers.beamer_remaining > 0.);
+        update_lava_lamp(
+            &mut self.entities,
+            macroquad::time::get_frame_time(),
+            self.timers.beer_fountain_end_time > 0.,
+        );
         handle_power_up_collision(self);
         if self.timers.kenner.is_some() {
             release_sticky_balls(self);
@@ -599,5 +611,36 @@ mod tests {
         let mut entities = GameEntities::new(1, 0, &[]);
         entities.balls.clear();
         assert!(matches!(entities.round_state(), GameState::GameOver));
+    }
+
+    #[test]
+    fn lava_breaks_the_last_brick_one_hit_at_a_time_and_drops_its_item() {
+        for level in [0, LEVEL_COUNT - 1] {
+            let mut entities = GameEntities::new(level, 0, &[]);
+            for block in entities.blocks.iter_mut().flatten() {
+                block.hits_left = 0;
+            }
+            entities.blocks[9][5] = Block {
+                hits_left: 2,
+                power_up: Some(PowerUp::LavaLamp),
+            };
+            entities.balls[0].ball_effect = crate::entities::BallEffect::Fire {
+                expires_at: 20.,
+                animation: crate::entities::Animation::new(4, 0.1),
+            };
+            entities
+                .lava_lamp
+                .collect(entities.player.active_hitbox(false));
+            update_lava_lamp(&mut entities, 2.5, false);
+            assert_eq!(entities.blocks[9][5].hits_left, 1);
+            assert!(entities.falling_power_ups.is_empty());
+            update_lava_lamp(&mut entities, 1., false);
+            assert_eq!(entities.falling_power_ups.len(), 1);
+            assert!(entities.falling_power_ups[0].power_up == PowerUp::LavaLamp);
+            assert!(matches!(
+                (level, entities.round_state()),
+                (0, GameState::LevelCleared) | (_, GameState::GameWon)
+            ));
+        }
     }
 }

@@ -84,6 +84,11 @@ fn apply_collected_power_up(
                     expires_at: get_time() + 30.0,
                 });
         }
+        PowerUp::LavaLamp => game.entities.lava_lamp.collect(
+            game.entities
+                .player
+                .active_hitbox(game.timers.beer_fountain_end_time > 0.),
+        ),
         PowerUp::Kenner => game.timers.kenner = Some(Default::default()),
         PowerUp::Beamer => game.timers.beamer_remaining = 12.,
         PowerUp::Pool => game.timers.pool.get_or_insert_default().refresh(),

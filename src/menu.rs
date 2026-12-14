@@ -41,7 +41,7 @@ pub struct ItemInfo {
     pub description: &'static str,
 }
 
-pub const POWER_UP_CATALOG: [ItemInfo; 12] = [
+pub const POWER_UP_CATALOG: [ItemInfo; 13] = [
     ItemInfo {
         power_up: PowerUp::ExtraBall,
         name: "Extra Ball",
@@ -101,6 +101,11 @@ pub const POWER_UP_CATALOG: [ItemInfo; 12] = [
         power_up: PowerUp::Kenner,
         name: "KENNER!",
         description: "Wer sieht noch was? KENNER! Takes over your paddle.",
+    },
+    ItemInfo {
+        power_up: PowerUp::LavaLamp,
+        name: "Lava Lamp",
+        description: "Glowing lava blobs rise from your paddle and damage bricks.",
     },
 ];
 
@@ -166,8 +171,8 @@ impl GalleryState {
     pub fn move_down(&mut self) {
         let next_item = self.selected_index + GALLERY_COLUMNS;
 
-        if next_item < POWER_UP_CATALOG.len() {
-            self.selected_index = next_item;
+        if self.selected_index / GALLERY_COLUMNS < (POWER_UP_CATALOG.len() - 1) / GALLERY_COLUMNS {
+            self.selected_index = next_item.min(POWER_UP_CATALOG.len() - 1);
         }
     }
 }
@@ -245,5 +250,18 @@ mod tests {
         ));
         gallery.move_down();
         assert!(matches!(gallery.selected_item().power_up, PowerUp::Kenner));
+    }
+
+    #[test]
+    fn down_from_any_fourth_row_card_reaches_the_lamp() {
+        for selected_index in 9..12 {
+            let mut gallery = GalleryState { selected_index };
+            gallery.move_down();
+            gallery.move_right();
+            gallery.move_down();
+            assert!(gallery.selected_item().power_up == PowerUp::LavaLamp);
+            gallery.move_up();
+            assert_eq!(gallery.selected_index(), 9);
+        }
     }
 }

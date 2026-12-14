@@ -6,6 +6,7 @@ mod draw;
 mod entities;
 mod game;
 mod kenner;
+mod lava_lamp;
 mod levels;
 mod menu;
 mod partybox;

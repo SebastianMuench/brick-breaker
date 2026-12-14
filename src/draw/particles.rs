@@ -116,6 +116,15 @@ impl Effects {
     pub fn paddle(&mut self, pos: Vec2) {
         self.burst(pos, Shape::Pixel, &[WHITE, ARCADE_GOLD, WHITE], 17, 115.);
     }
+    pub fn lava_splash(&mut self, pos: Vec2) {
+        self.burst(
+            pos,
+            Shape::Pixel,
+            &[LIME, GREEN, color_u8!(199, 255, 52, 255)],
+            12,
+            88.,
+        );
+    }
     pub fn pickup(&mut self, pos: Vec2) {
         self.emit(Shape::Ring, pos, GOLD, 42., 0.36);
         self.burst(pos, Shape::Pixel, &PARTY, 23, 145.);

@@ -7,6 +7,7 @@ mod beamer;
 mod fountain;
 mod gameplay;
 mod kenner;
+mod lava_lamp;
 mod options;
 mod partybox;
 mod pool;

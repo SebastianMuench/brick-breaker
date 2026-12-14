@@ -336,6 +336,7 @@ pub enum PowerUp {
     Pool,
     Beamer,
     Kenner,
+    LavaLamp,
 }
 
 #[derive(Clone, Copy)]

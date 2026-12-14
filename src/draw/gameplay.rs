@@ -34,6 +34,7 @@ pub fn draw_game(game: &Game) {
         super::pool::draw_pool(pool);
     }
     draw_player(game, color);
+    super::lava_lamp::draw_blobs(&game.entities.lava_lamp);
 
     for (j, row) in game.entities.blocks.iter().enumerate().take(BLOCKS_H) {
         for (i, block) in row.iter().enumerate().take(BLOCKS_W) {
@@ -216,6 +217,19 @@ fn draw_player(game: &Game, color: Color) {
 
 fn draw_power_up(game: &Game, power_up: &FallingPowerUp, color: Color) {
     let texture = game.textures.power_up(power_up.power_up);
+    if power_up.power_up == PowerUp::LavaLamp {
+        super::lava_lamp::draw_lamp(
+            texture,
+            vec2(
+                power_up.x + power_up.width / 2.,
+                power_up.y + power_up.height / 2.,
+            ),
+            power_up.height,
+            game.entities.effects.time,
+            WHITE,
+        );
+        return;
+    }
     if matches!(power_up.power_up, PowerUp::PartyBox) {
         let center = vec2(
             power_up.x + power_up.width / 2.,
