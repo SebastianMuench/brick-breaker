@@ -123,6 +123,30 @@ impl GalleryState {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PauseAction {
+    Resume,
+    Restart,
+    Menu,
+}
+
+impl PauseAction {
+    pub const ALL: [Self; 3] = [Self::Resume, Self::Restart, Self::Menu];
+
+    pub fn offset(self, delta: isize) -> Self {
+        let index = Self::ALL.iter().position(|&item| item == self).unwrap();
+        Self::ALL[(index as isize + delta).rem_euclid(Self::ALL.len() as isize) as usize]
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Resume => "Resume",
+            Self::Restart => "Restart Level",
+            Self::Menu => "Main Menu",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub enum ResultAction {
     #[default]

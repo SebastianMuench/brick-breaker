@@ -5,7 +5,7 @@ use crate::{
     },
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
     levels::{Board, LEVEL_COUNT, new_board},
-    menu::{MenuOption, ResultAction, UiState},
+    menu::{MenuOption, PauseAction, ResultAction, UiState},
     minigames::Minigame,
     power_ups::{ActiveEffects, PickupTextures},
     settings::{GameSettings, SettingOption},
@@ -211,19 +211,35 @@ impl Game {
             GameState::Settings => self.update_settings(press),
             GameState::Playing => {
                 if is_key_pressed(KeyCode::P)
+                    || is_key_pressed(KeyCode::Escape)
                     || press.is_some_and(|p| draw::pause_button().contains(p))
                 {
-                    self.state = GameState::Pause;
+                    self.state = GameState::Pause(PauseAction::Resume);
                     self.dragging = false;
                 } else {
                     self.dragging |= press.is_some();
                     self.update_playing();
                 }
             }
-            GameState::Pause => {
-                if is_key_pressed(KeyCode::P) || press.is_some() {
-                    self.timers.next_speed_increase_time = self.timers.now + 10.;
-                    self.state = GameState::Playing;
+            GameState::Pause(selected) => {
+                let action = if is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape) {
+                    Some(PauseAction::Resume)
+                } else if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+                    Some(selected)
+                } else {
+                    press.and_then(draw::pause_at)
+                };
+                match action {
+                    Some(PauseAction::Resume) => self.state = GameState::Playing,
+                    Some(PauseAction::Restart) => self.start_level(self.entities.level),
+                    Some(PauseAction::Menu) => self.return_to_menu(),
+                    None if is_key_pressed(KeyCode::Down) => {
+                        self.state = GameState::Pause(selected.offset(1))
+                    }
+                    None if is_key_pressed(KeyCode::Up) => {
+                        self.state = GameState::Pause(selected.offset(-1))
+                    }
+                    None => {}
                 }
             }
             GameState::LevelCleared => {
@@ -243,10 +259,7 @@ impl Game {
                     press.and_then(draw::result::action_at)
                 };
                 match action {
-                    Some(ResultAction::Menu) => {
-                        self.state = Menu;
-                        self.ui.main_menu.selected_option = MenuOption::Play;
-                    }
+                    Some(ResultAction::Menu) => self.return_to_menu(),
                     Some(ResultAction::Play) => {
                         self.start_level(if matches!(self.state, GameState::GameWon) {
                             0
@@ -258,6 +271,11 @@ impl Game {
                 }
             }
         }
+    }
+
+    fn return_to_menu(&mut self) {
+        self.state = Menu;
+        self.ui.main_menu.selected_option = MenuOption::Play;
     }
 
     fn update_main_menu(&mut self, press: Option<Vec2>) {
@@ -402,10 +420,10 @@ impl Game {
                     draw::draw_pause_button();
                 }
             }
-            GameState::Pause => {
+            GameState::Pause(selected) => {
                 self.draw_playing();
                 draw::set_ui_camera();
-                draw_pause(self.entities.level + 1);
+                draw_pause(self.entities.level + 1, selected);
             }
             GameState::GameOver | GameState::GameWon => {
                 draw::result::draw_result(

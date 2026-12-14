@@ -1,4 +1,5 @@
 use super::arcade::*;
+use crate::menu::PauseAction;
 use macroquad::prelude::*;
 
 pub fn set_ui_camera() {
@@ -60,18 +61,64 @@ pub fn hud(level: usize, remaining: usize, h: &crate::power_ups::heroes::HeroEff
     label(&format!("{remaining:02} LEFT"), 101., y + 10., 15, WHITE);
 }
 
-fn panel(level: usize, title: &str, hint: &str) {
+fn panel(level: usize, title: &str, height: f32) {
     let view = viewport();
     draw_rectangle(view.x, view.y, view.w, view.h, Color { a: 0.48, ..INK });
-    button_face(Rect::new(-183., -89., 366., 178.), INK, BLACK, false);
-    label(&format!("LEVEL {level}"), 0., -61., 23, MUTED);
-    pixel_title(title, -32., 5.);
-    let y = button_face(Rect::new(-139., 32., 278., 36.), ARCADE_GOLD, AMBER, false);
-    label(hint, 0., y, 21, INK);
+    let top = -height / 2.;
+    button_face(Rect::new(-183., top, 366., height), INK, BLACK, false);
+    label(&format!("LEVEL {level}"), 0., top + 28., 23, MUTED);
+    pixel_title(title, top + 57., 5.);
 }
+
 pub fn draw_level_cleared(level: usize) {
-    panel(level, "LEVEL CLEAR", "SPACE / TAP TO CONTINUE");
+    panel(level, "LEVEL CLEAR", 178.);
+    let y = button_face(Rect::new(-139., 32., 278., 36.), ARCADE_GOLD, AMBER, false);
+    label("SPACE / TAP TO CONTINUE", 0., y, 21, INK);
 }
-pub fn draw_pause(level: usize) {
-    panel(level, "PAUSED", "P / TAP TO RESUME");
+
+fn pause_rows() -> impl Iterator<Item = (PauseAction, Rect)> {
+    PauseAction::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(i, action)| (action, Rect::new(-139., -46. + i as f32 * 62., 278., 49.)))
+}
+
+fn pause_choice(point: Vec2) -> Option<PauseAction> {
+    pause_rows().find_map(|(action, rect)| rect.contains(point).then_some(action))
+}
+
+pub fn pause_at(point: Vec2) -> Option<PauseAction> {
+    pause_choice(camera(viewport()).screen_to_world(point))
+}
+
+pub fn draw_pause(level: usize, selected: PauseAction) {
+    panel(level, "PAUSED", 320.);
+    let hover = pause_at(mouse_position().into());
+    for (action, rect) in pause_rows() {
+        let (y, color) = menu_button(rect, selected == action, hover == Some(action));
+        label(action.label(), 0., y, 27, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use PauseAction::*;
+
+    #[test]
+    fn pause_navigation_wraps_in_button_order() {
+        assert_eq!(Resume.offset(-1), Menu);
+        assert_eq!(Menu.offset(1), Resume);
+        assert_eq!(Resume.offset(1), Restart);
+        assert_eq!(Menu.offset(-1), Restart);
+    }
+
+    #[test]
+    fn pause_only_accepts_presses_on_buttons() {
+        assert_eq!(pause_choice(vec2(0., -22.)), Some(Resume));
+        assert_eq!(pause_choice(vec2(0., 40.)), Some(Restart));
+        assert_eq!(pause_choice(vec2(0., 102.)), Some(Menu));
+        assert_eq!(pause_choice(vec2(0., 10.)), None);
+        assert_eq!(pause_choice(vec2(150., 40.)), None);
+    }
 }

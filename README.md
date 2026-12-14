@@ -109,12 +109,19 @@ Each projection deals one hit per contact, or breaks the brick immediately
 with Fire Ball. Sticky Paddle hides a projection until release. Another
 Beamer resets the 12-second timer. Pausing freezes the countdown.
 
+## Pause menu
+
+During a level, press P or Escape to pause or resume. Use Up and Down to
+choose Resume, Restart Level, or Main Menu. Press Enter or Space to confirm.
+Restart Level starts the current level over. Returning to the main menu ends
+the run.
+
 ## Playing on a phone
 
 Tap Play, then drag horizontally anywhere on the game canvas. In portrait
 mode you can drag below the board to keep the paddle visible. Lift your
 finger to release sticky balls. Tap the pause icon in the top right, then
-tap anywhere to resume. After a round, tap to continue.
+tap a menu option. After a round, tap to continue.
 
 Tap settings rows to cycle values or gallery cards to toggle items. Tap
 Back to return to the main menu. Keyboard controls still work.
