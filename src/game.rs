@@ -1,5 +1,5 @@
 use crate::{
-    PADDLE_MOVE_DELTA, SPEED_MULTIPLYER,
+    BALL_SPEED_MULTIPLIER, PADDLE_MOVE_DELTA,
     draw::{
         self, draw_game, draw_item_overview, draw_menu, draw_pause, draw_settings, set_game_camera,
     },
@@ -576,7 +576,7 @@ impl Game {
         }
         self.active.after_movement(&mut self.entities.balls, dt);
         check_ball_out_of_bounds(self);
-        increase_speed(self, SPEED_MULTIPLYER);
+        increase_speed(self, BALL_SPEED_MULTIPLIER);
     }
 
     pub fn automatic(&self) -> bool {

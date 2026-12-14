@@ -22,7 +22,7 @@ pub const WORLD_W: f32 = 500.0;
 pub const WORLD_H: f32 = 500.0;
 pub const PADDLE_MOVE_DELTA: f32 = WORLD_W * 0.01;
 
-const SPEED_MULTIPLYER: f32 = 1.1;
+const BALL_SPEED_MULTIPLIER: f32 = 1.07;
 
 #[cfg(target_arch = "wasm32")]
 fn touch_layout() -> bool {
