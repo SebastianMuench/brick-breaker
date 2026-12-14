@@ -1,4 +1,5 @@
 mod arcade;
+pub(crate) use arcade::layout;
 pub mod background;
 pub mod expedition;
 mod main_menu;

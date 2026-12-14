@@ -254,7 +254,8 @@ fn mobile_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
     let short = width.min(height);
     if width * 2 >= height * 3 {
         let bottom = height / 12;
-        let w = (width - 2 * super::ui::HUD_WIDTH * height / WORLD_W as i32).min(height * 3 / 2);
+        let margin = (super::ui::HUD_WIDTH * height / WORLD_W as i32).max(86);
+        let w = (width - 2 * margin).clamp(1, (height * 3 / 2).max(1));
         return ((width - w) / 2, bottom, w, height - bottom);
     }
     let top = (short / 5).max(72).min(height / 4);

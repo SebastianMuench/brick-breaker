@@ -3,7 +3,24 @@ use crate::{game::GameTextures, menu::MenuOption};
 use macroquad::prelude::*;
 
 // Leave space for the native Exit button in the same 416 x 480 safe area.
-fn row(index: usize) -> Rect {
+fn row(index: usize, layout: Layout) -> Rect {
+    let count = MenuOption::ALL.len() as f32;
+    if layout == Layout::Wide {
+        return Rect::new(
+            -22.,
+            -(count * 56.) / 2. - 12. + index as f32 * 56.,
+            252.,
+            46.,
+        );
+    }
+    if layout == Layout::Portrait {
+        return Rect::new(
+            -130.,
+            -26. - (count - 3.) * 30. + index as f32 * 64.,
+            260.,
+            52.,
+        );
+    }
     let extra = (4 - MenuOption::ALL.len()) as f32;
     Rect::new(
         -144.,
@@ -18,7 +35,7 @@ pub fn menu_at(point: Vec2) -> Option<MenuOption> {
     MenuOption::ALL
         .into_iter()
         .enumerate()
-        .find_map(|(i, option)| row(i).contains(point).then_some(option))
+        .find_map(|(i, option)| row(i, layout()).contains(point).then_some(option))
 }
 
 fn rally(textures: &GameTextures, t: f32, y: f32) {
@@ -64,17 +81,64 @@ fn icon(option: MenuOption) -> [u8; 7] {
 pub fn draw_menu(selected: MenuOption, textures: &GameTextures) {
     let t = get_time() as f32;
     backdrop(true, t);
-    let start = row(0).y;
-    pixel_title("SEP PONG", start - 180., 8.);
-    rally(textures, t, start - 56.);
+    let start = row(0, layout()).y;
+    if layout() == Layout::Wide {
+        let view = viewport();
+        let mut cam = camera(view);
+        cam.target.x = 140.;
+        set_camera(&cam);
+        pixel_title("SEP PONG", -99., 4.);
+        rally(textures, t, 10.);
+        set_camera(&camera(view));
+    } else {
+        pixel_title(
+            "SEP PONG",
+            start - 180.,
+            if crate::touch_layout() { 6.5 } else { 8. },
+        );
+        rally(textures, t, start - 56.);
+    }
     let hovered = menu_at(mouse_position().into());
     for (i, option) in MenuOption::ALL.into_iter().enumerate() {
-        let rect = row(i);
+        let rect = row(i, layout());
         let (mid, text) = menu_button(rect, selected == option, hovered == Some(option));
         pixels(&icon(option), rect.x + 18., mid - 10.5, 3., text);
-        label(option.label(), 0., mid, 25, text);
+        label(
+            option.label(),
+            rect.center().x + if crate::touch_layout() { 10. } else { 0. },
+            mid,
+            25,
+            text,
+        );
     }
-    let bottom = row(MenuOption::ALL.len() - 1).bottom();
+    let bottom = row(MenuOption::ALL.len() - 1, layout()).bottom();
+    if crate::touch_layout() {
+        if layout() == Layout::Wide {
+            label(
+                "Drag to move. Lift to release sticky balls.",
+                0.,
+                viewport().h / 2. - 17.,
+                17,
+                WHITE,
+            );
+        } else {
+            label(
+                "Drag to move the paddle.",
+                0.,
+                (bottom + 31.).min(209.),
+                18,
+                WHITE,
+            );
+            label(
+                "Lift to release sticky balls.",
+                0.,
+                (bottom + 54.).min(230.),
+                16,
+                MUTED,
+            );
+        }
+        return;
+    }
     label("Tap or use arrows and Enter", 0., bottom + 25., 17, WHITE);
     label(
         "Drag to move, lift to release sticky balls",
@@ -91,10 +155,10 @@ mod tests {
 
     #[test]
     fn menu_fits_between_title_and_hints() {
-        assert!(row(0).y - 180. >= -240.);
+        assert!(row(0, Layout::Desktop).y - 180. >= -240.);
         for i in 1..MenuOption::ALL.len() {
-            assert!(row(i - 1).bottom() + 5. < row(i).y);
+            assert!(row(i - 1, Layout::Desktop).bottom() + 5. < row(i, Layout::Desktop).y);
         }
-        assert!(row(MenuOption::ALL.len() - 1).bottom() + 55. <= 240.);
+        assert!(row(MenuOption::ALL.len() - 1, Layout::Desktop).bottom() + 55. <= 240.);
     }
 }

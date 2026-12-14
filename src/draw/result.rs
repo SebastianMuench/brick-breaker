@@ -4,11 +4,22 @@ use macroquad::prelude::*;
 
 const PLAY: Rect = Rect::new(-138., 61., 276., 52.);
 const MENU: Rect = Rect::new(-138., 130., 276., 52.);
+fn actions() -> (Rect, Rect) {
+    if layout() == Layout::Wide {
+        (
+            Rect::new(-138., 2., 276., 51.),
+            Rect::new(-138., 69., 276., 51.),
+        )
+    } else {
+        (PLAY, MENU)
+    }
+}
 pub fn action_at(point: Vec2) -> Option<ResultAction> {
     let p = camera(viewport()).screen_to_world(point);
-    if PLAY.contains(p) {
+    let (play, menu) = actions();
+    if play.contains(p) {
         Some(ResultAction::Play)
-    } else if MENU.contains(p) {
+    } else if menu.contains(p) {
         Some(ResultAction::Menu)
     } else {
         None
@@ -96,6 +107,10 @@ fn button(
     hover: bool,
 ) {
     let mid = button_face(rect, fill, shadow, hover);
+    if crate::touch_layout() {
+        label(title, 0., mid, 25, text);
+        return;
+    }
     if !key.is_empty() {
         draw_rectangle(53., mid - 12., 68., 24., Color::new(0., 0., 0., 0.14));
         label(key, 87., mid, 19, text);
@@ -121,9 +136,14 @@ pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
             color_u8!(167, 41, 71, 255),
         )
     };
-    emblem(won, accent, shadow, t);
-    label(title, 0., -27., 62, shadow);
-    label(title, 0., -31., 62, accent);
+    let wide = layout() == Layout::Wide;
+    if !wide {
+        emblem(won, accent, shadow, t);
+    }
+    let y = if wide { -93. } else { -31. };
+    let size = if crate::touch_layout() { 47 } else { 62 };
+    label(title, 0., y + 4., size, shadow);
+    label(title, 0., y, size, accent);
     let summary = if won {
         format!("All {LEVEL_COUNT} levels cleared!")
     } else {
@@ -139,15 +159,22 @@ pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
             entities.level + 1
         )
     };
-    label(&summary, 0., 20., 23, WHITE);
+    label(
+        &summary,
+        0.,
+        if wide { -40. } else { 20. },
+        if crate::touch_layout() { 20 } else { 23 },
+        WHITE,
+    );
     let hovered = action_at(mouse_position().into());
+    let (play, menu) = actions();
     let focus = match selected {
-        ResultAction::Play => PLAY,
-        ResultAction::Menu => MENU,
+        ResultAction::Play => play,
+        ResultAction::Menu => menu,
     };
     cursor(focus);
     button(
-        PLAY,
+        play,
         action,
         if selected == ResultAction::Play {
             "ENTER"
@@ -160,7 +187,7 @@ pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
         hovered == Some(ResultAction::Play),
     );
     button(
-        MENU,
+        menu,
         "Main menu",
         if selected == ResultAction::Menu {
             "ENTER"

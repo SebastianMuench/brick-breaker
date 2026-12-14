@@ -41,6 +41,10 @@ pub fn draw(
                 Display::Falling { .. } => Vec2::from(kind.info().size),
             };
             let pos = center - size / 2.;
+            let (texture, source) = match (display, &textures.mobile_pickups, mobile_frame(kind)) {
+                (Display::Falling { .. }, Some(sheet), Some(frame)) => (sheet, Some(frame)),
+                _ => (texture, None),
+            };
             draw_texture_ex(
                 texture,
                 pos.x,
@@ -48,9 +52,25 @@ pub fn draw(
                 tint,
                 DrawTextureParams {
                     dest_size: Some(size),
+                    source,
                     ..Default::default()
                 },
             );
         }
     }
+}
+
+// Left to right in mobile-pickups.png. Animated items keep their own renderers.
+fn mobile_frame(kind: PowerUp) -> Option<Rect> {
+    let index = match kind {
+        PowerUp::ExtraBall => 0,
+        PowerUp::PaddleExpand => 1,
+        PowerUp::StickyPaddle => 2,
+        PowerUp::Grill => 3,
+        PowerUp::BeerFountain => 4,
+        PowerUp::ElDorado => 5,
+        PowerUp::VerraeterAnBord => 6,
+        _ => return None,
+    };
+    Some(Rect::new(index as f32 * 24., 0., 24., 24.))
 }

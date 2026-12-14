@@ -82,6 +82,7 @@ impl GameEntities {
 #[derive(Clone)]
 pub struct GameTextures {
     pub portraits: Texture2D,
+    pub mobile_pickups: Option<Texture2D>,
     pub pirates: draw::pirates::Art,
     pub rooms: draw::background::Rooms,
     pub paddle: Texture2D,
@@ -113,6 +114,13 @@ impl GameTextures {
             Texture2D::from_rgba8(w as u16, h as u16, &mask)
         });
         drop(image);
+        let mobile_pickups = if crate::touch_layout() {
+            let sheet = load_texture("assets/mobile-pickups.png").await.unwrap();
+            sheet.set_filter(macroquad::texture::FilterMode::Nearest);
+            Some(sheet)
+        } else {
+            None
+        };
         let portraits = load_texture("assets/expedition-heroes.png").await.unwrap();
         portraits.set_filter(macroquad::texture::FilterMode::Nearest);
         let pirates = draw::pirates::Art::load().await;
@@ -120,6 +128,7 @@ impl GameTextures {
         kenner_puppet.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
             portraits,
+            mobile_pickups,
             pickups: PickupTextures::load(&pirates.box_art).await,
             pirates,
             rooms: draw::background::Rooms::load().await,
@@ -239,6 +248,7 @@ impl Game {
     }
 
     pub fn update(&mut self) {
+        self.ui.gallery.layout = draw::layout();
         // Macroquad also emits mouse presses for short touches that end within one frame.
         let press =
             is_mouse_button_pressed(MouseButton::Left).then(|| Vec2::from(mouse_position()));

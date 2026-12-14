@@ -21,31 +21,82 @@ pub fn draw_pause_button() {
 pub(super) const HUD_WIDTH: i32 = 142;
 pub(super) const HUD_HEIGHT: i32 = 30;
 
+fn effects(h: &crate::power_ups::heroes::HeroEffects) -> [(&'static str, u8, &'static str); 4] {
+    [
+        ("PULL", h.magnet.ceil() as u8, "s"),
+        ("PIERCE", h.pierce, ""),
+        ("GOLD", h.gold, ""),
+        ("AUTO", h.auto.ceil() as u8, "s"),
+    ]
+}
 pub fn hud(level: usize, remaining: usize, h: &crate::power_ups::heroes::HeroEffects) {
     let screen = vec2(screen_width(), screen_height());
+    if crate::touch_layout() {
+        set_default_camera();
+        let wide = screen.x >= screen.y * 1.5;
+        let width = if wide { 82. } else { 148. };
+        draw_rectangle(3., 4., width, if wide { 52. } else { 29. }, INK);
+        draw_rectangle(5., 6., 72., 24., ARCADE_GOLD);
+        label(
+            &format!("LV {level}/{}", crate::levels::LEVEL_COUNT),
+            41.,
+            18.,
+            17,
+            INK,
+        );
+        let (x, y) = if wide { (44., 43.) } else { (113., 18.) };
+        label(&format!("{remaining:02} LEFT"), x, y, 16, WHITE);
+        let mut i = 0;
+        for (name, value, suffix) in effects(h) {
+            if value == 0 {
+                continue;
+            }
+            let (x, y) = if wide {
+                (3., 60. + i as f32 * 26.)
+            } else {
+                (3. + i as f32 * ((screen.x - 6.) / 4.).min(82.), 39.)
+            };
+            let w = if wide {
+                82.
+            } else {
+                ((screen.x - 6.) / 4.).min(82.) - 2.
+            };
+            draw_rectangle(x, y, w, 24., INK);
+            label(
+                &format!("{name} {value}{suffix}"),
+                x + w / 2.,
+                y + 12.,
+                15,
+                ARCADE_GOLD,
+            );
+            i += 1;
+        }
+        return;
+    }
     let extent = screen * (crate::WORLD_H / screen.x.min(screen.y));
     set_camera(&Camera2D {
         target: extent / 2.,
         zoom: vec2(2. / extent.x, 2. / extent.y),
         ..Default::default()
     });
-    let mut x = 142.;
-    for (name, value, suffix) in [
-        ("PULL", h.magnet.ceil() as u8, "s"),
-        ("PIERCE", h.pierce, ""),
-        ("GOLD", h.gold, ""),
-        ("AUTO", h.auto.ceil() as u8, "s"),
-    ] {
+    // When the board reaches the top, stack effects below the score.
+    let beside = (extent.x - crate::WORLD_W) / 2. >= HUD_WIDTH as f32;
+    let (mut x, mut y) = if beside { (5., 29.) } else { (142., 5.) };
+    for (name, value, suffix) in effects(h) {
         if value > 0 {
-            draw_rectangle(x, 5., 72., 20., INK);
+            draw_rectangle(x, y, 72., 20., INK);
             label(
                 &format!("{name} {value}{suffix}"),
                 x + 36.,
-                15.,
+                y + 10.,
                 14,
                 ARCADE_GOLD,
             );
-            x += 74.;
+            if beside {
+                y += 24.;
+            } else {
+                x += 74.;
+            }
         }
     }
     let y = 5.;
@@ -65,22 +116,39 @@ fn panel(level: usize, title: &str, height: f32) {
     let view = viewport();
     draw_rectangle(view.x, view.y, view.w, view.h, Color { a: 0.48, ..INK });
     let top = -height / 2.;
-    button_face(Rect::new(-183., top, 366., height), INK, BLACK, false);
+    let w = (view.w - 12.).min(366.);
+    button_face(Rect::new(-w / 2., top, w, height), INK, BLACK, false);
     label(&format!("LEVEL {level}"), 0., top + 28., 23, MUTED);
-    pixel_title(title, top + 57., 5.);
+    pixel_title(
+        title,
+        top + if layout() == Layout::Wide { 44. } else { 57. },
+        if crate::touch_layout() { 4.5 } else { 5. },
+    );
 }
 
 pub fn draw_level_cleared(level: usize) {
+    if crate::touch_layout() {
+        panel(level, "LEVEL CLEAR", 196.);
+        let y = button_face(Rect::new(-135., 23., 270., 51.), ARCADE_GOLD, AMBER, false);
+        label("Tap to continue", 0., y, 23, INK);
+        return;
+    }
     panel(level, "LEVEL CLEAR", 178.);
     let y = button_face(Rect::new(-139., 32., 278., 36.), ARCADE_GOLD, AMBER, false);
     label("SPACE / TAP TO CONTINUE", 0., y, 21, INK);
 }
 
 fn pause_rows() -> impl Iterator<Item = (PauseAction, Rect)> {
-    PauseAction::ALL
-        .into_iter()
-        .enumerate()
-        .map(|(i, action)| (action, Rect::new(-139., -46. + i as f32 * 62., 278., 49.)))
+    PauseAction::ALL.into_iter().enumerate().map(|(i, action)| {
+        (
+            action,
+            if layout() == Layout::Wide {
+                Rect::new(-139., -52. + i as f32 * 60., 278., 48.)
+            } else {
+                Rect::new(-139., -46. + i as f32 * 62., 278., 49.)
+            },
+        )
+    })
 }
 
 fn pause_choice(point: Vec2) -> Option<PauseAction> {
@@ -92,7 +160,11 @@ pub fn pause_at(point: Vec2) -> Option<PauseAction> {
 }
 
 pub fn draw_pause(level: usize, selected: PauseAction) {
-    panel(level, "PAUSED", 320.);
+    panel(
+        level,
+        "PAUSED",
+        if layout() == Layout::Wide { 276. } else { 320. },
+    );
     let hover = pause_at(mouse_position().into());
     for (action, rect) in pause_rows() {
         let (y, color) = menu_button(rect, selected == action, hover == Some(action));

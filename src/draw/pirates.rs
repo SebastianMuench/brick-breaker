@@ -32,6 +32,17 @@ impl Art {
 }
 
 fn portrait(i: usize) -> Rect {
+    if crate::touch_layout() {
+        let w = ((viewport().w - 25.) / 2.).min(if layout() == Layout::Wide { 158. } else { 184. });
+        let h = w * 1.08 + 42.;
+        let gap = if layout() == Layout::Wide { 49. } else { 5. };
+        return Rect::new(
+            if i == 0 { -w - gap } else { gap },
+            -h / 2. + if layout() == Layout::Wide { 5. } else { 9. },
+            w,
+            h,
+        );
+    }
     Rect::new(if i == 0 { -199. } else { 61. }, -75., 138., 185.)
 }
 
@@ -136,8 +147,30 @@ pub fn draw(game: &Game, c: Challenge) {
     } else {
         "Ein treues Crewmitglied!"
     };
-    label("VERRÄTER AN BORD!", 0., -186., 20, CORAL);
-    label(title, 0., -140., 34, ARCADE_GOLD);
+    let wide = layout() == Layout::Wide;
+    let mobile = crate::touch_layout();
+    if !wide {
+        label(
+            "VERRÄTER AN BORD!",
+            0.,
+            if mobile { -206. } else { -186. },
+            20,
+            CORAL,
+        );
+    }
+    label(
+        title,
+        0.,
+        if wide {
+            -120.
+        } else if mobile {
+            -171.
+        } else {
+            -140.
+        },
+        if mobile { 25 } else { 34 },
+        ARCADE_GOLD,
+    );
     for i in 0..2 {
         let rect = portrait(i);
         let x = rect.center().x;
@@ -148,8 +181,8 @@ pub fn draw(game: &Game, c: Challenge) {
             color_u8!(93, 101, 142, 255)
         };
         button_face(rect, edge, INK, false);
-        draw_rectangle(rect.x + 4., rect.y + 4., rect.w - 8., 142., INK);
-        sprite(&art.crew[i], vec2(x, 0.), 128.);
+        draw_rectangle(rect.x + 4., rect.y + 4., rect.w - 8., rect.h - 43., INK);
+        sprite(&art.crew[i], vec2(x, rect.center().y - 17.), rect.w - 10.);
         let name = if reveal {
             if i == c.mutineer { "Meuterer" } else { "Crew" }
         } else if i == 0 {
@@ -157,24 +190,49 @@ pub fn draw(game: &Game, c: Challenge) {
         } else {
             "Rechts"
         };
-        label(name, x, 90., 23, if chosen { INK } else { WHITE });
+        label(
+            name,
+            x,
+            rect.bottom() - 20.,
+            23,
+            if chosen { INK } else { WHITE },
+        );
     }
     let slide = if reveal {
         (c.elapsed / 0.32).min(1.)
     } else {
         0.
     };
-    let pos = vec2(0., 6.).lerp(vec2(portrait(c.selected).center().x, 36.), slide);
-    sprite(&art.plank, pos, 82. - 35. * slide);
-    button_face(Rect::new(-183., 145., 366., 46.), INK, BLACK, false);
+    let start = if mobile && !wide {
+        vec2(0., -138.)
+    } else {
+        vec2(0., 6.)
+    };
+    let pos = start.lerp(vec2(portrait(c.selected).center().x, 36.), slide);
+    let width = if mobile && !wide { 30. } else { 82. };
+    sprite(&art.plank, pos, width + (47. - width) * slide);
+    let y = if wide {
+        133.
+    } else if mobile {
+        186.
+    } else {
+        168.
+    };
+    let w = (viewport().w - 16.).min(366.);
+    let h = if wide { 21. } else { 46. };
+    button_face(Rect::new(-w / 2., y - h / 2., w, h), INK, BLACK, false);
     let hint = if !reveal {
-        "Antippen oder  <  >  und Enter"
+        if mobile {
+            "Figur antippen"
+        } else {
+            "Antippen oder  <  >  und Enter"
+        }
     } else if c.won() {
         "Der Kraken greift an!"
     } else {
         "Zurück an Bord!"
     };
-    label(hint, 0., 168., 21, WHITE);
+    label(hint, 0., y, if wide { 16 } else { 21 }, WHITE);
 }
 
 fn tentacle(reach: f32, y: f32, t: f32) {

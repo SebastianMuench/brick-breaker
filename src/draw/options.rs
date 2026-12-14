@@ -2,29 +2,59 @@ use super::arcade::*;
 use crate::{
     entities::PowerUp,
     game::GameTextures,
-    menu::{GALLERY_COLUMNS, GALLERY_ROWS, GalleryState, PAGE_COUNT, PAGE_SIZE},
+    menu::GalleryState,
     power_ups::{ItemInfo, POWER_UP_CATALOG},
     settings::{GameSettings, SettingOption, SettingsMenuState},
 };
 use macroquad::prelude::*;
 
 fn setting_row(index: usize) -> Rect {
+    if crate::touch_layout() {
+        let w = (viewport().w - 20.).min(408.);
+        let y = if layout() == Layout::Wide { -87. } else { -46. };
+        return Rect::new(-w / 2., y + index as f32 * 68., w, 56.);
+    }
     Rect::new(-164., -43. + index as f32 * 73., 328., 56.)
 }
 
-fn back_button(view: Rect) -> Rect {
+fn selector(row: Rect, previous: bool) -> Rect {
+    Rect::new(
+        row.right() - if previous { 154. } else { 46. },
+        row.y,
+        44.,
+        row.h,
+    )
+}
+
+fn half_height(view: Rect, layout: Layout) -> f32 {
+    view.h.min(if layout == Layout::Portrait {
+        720.
+    } else {
+        600.
+    }) / 2.
+}
+
+fn back_button(view: Rect, layout: Layout) -> Rect {
+    if layout != Layout::Desktop {
+        return Rect::new(-65., half_height(view, layout) - 55., 130., 44.);
+    }
     Rect::new(-77., view.h.min(600.) * 0.5 - 58., 154., 42.)
 }
 
-fn card(view: Rect, index: usize) -> Rect {
-    let width = (view.w - 36.).min(528.);
-    let height = view.h.min(600.);
-    let step_x = (width + 10.) / GALLERY_COLUMNS as f32;
-    let index = index % PAGE_SIZE;
-    let step_y = (height - 202.) / GALLERY_ROWS as f32;
+fn card(view: Rect, layout: Layout, index: usize) -> Rect {
+    let (margin, top, reserved) = match layout {
+        Layout::Desktop => (36., 63., 202.),
+        Layout::Portrait => (18., 47., 178.),
+        Layout::Wide => (20., 35., 137.),
+    };
+    let width = (view.w - margin).min(528.);
+    let half = half_height(view, layout);
+    let step_x = (width + 10.) / layout.columns() as f32;
+    let index = index % layout.page_size();
+    let step_y = (half * 2. - reserved) / layout.rows() as f32;
     Rect::new(
-        -width / 2. + (index % GALLERY_COLUMNS) as f32 * step_x,
-        -height / 2. + 63. + (index / GALLERY_COLUMNS) as f32 * step_y,
+        -width / 2. + (index % layout.columns()) as f32 * step_x,
+        -half + top + (index / layout.columns()) as f32 * step_y,
         step_x - 10.,
         step_y - 9.,
     )
@@ -36,14 +66,32 @@ pub fn setting_at(point: Vec2) -> Option<(SettingOption, bool)> {
         .into_iter()
         .enumerate()
         .find_map(|(i, option)| {
-            setting_row(i)
-                .contains(point)
-                .then_some((option, (40. ..65.).contains(&point.x)))
+            setting_row(i).contains(point).then_some((
+                option,
+                if crate::touch_layout() {
+                    selector(setting_row(i), true).contains(point)
+                } else {
+                    (40. ..65.).contains(&point.x)
+                },
+            ))
         })
 }
 
-fn page_button(view: Rect, delta: isize) -> Rect {
-    Rect::new(141. * delta as f32 - 36., back_button(view).y, 72., 42.)
+fn page_button(view: Rect, layout: Layout, delta: isize) -> Rect {
+    if layout != Layout::Desktop {
+        return Rect::new(
+            115. * delta as f32 - 33.,
+            back_button(view, layout).y,
+            66.,
+            44.,
+        );
+    }
+    Rect::new(
+        141. * delta as f32 - 36.,
+        back_button(view, layout).y,
+        72.,
+        42.,
+    )
 }
 
 pub fn page_at(point: Vec2) -> Option<isize> {
@@ -51,24 +99,30 @@ pub fn page_at(point: Vec2) -> Option<isize> {
     let point = camera(view).screen_to_world(point);
     [-1, 1]
         .into_iter()
-        .find(|&delta| page_button(view, delta).contains(point))
+        .find(|&delta| page_button(view, layout(), delta).contains(point))
 }
 
 pub fn item_at(gallery: &GalleryState, point: Vec2) -> Option<usize> {
     let view = viewport();
     let point = camera(view).screen_to_world(point);
-    gallery.visible().find(|&i| card(view, i).contains(point))
+    gallery
+        .visible()
+        .find(|&i| card(view, gallery.layout, i).contains(point))
 }
 
 pub fn back_at(point: Vec2) -> bool {
     let view = viewport();
-    back_button(view).contains(camera(view).screen_to_world(point))
+    back_button(view, layout()).contains(camera(view).screen_to_world(point))
 }
 
 fn draw_back() {
-    let rect = back_button(viewport());
+    let rect = back_button(viewport(), layout());
     let mid = button_face(rect, PANEL, BLACK, back_at(mouse_position().into()));
     pixels(&[0, 4, 8, 31, 8, 4, 0], rect.x + 13., mid - 10.5, 3., WHITE);
+    if crate::touch_layout() {
+        label("Back", 9., mid, 21, WHITE);
+        return;
+    }
     label("Back", -15., mid, 22, WHITE);
     draw_rectangle(19., mid - 11., 47., 22., INK);
     label("ESC", 42., mid, 16, MUTED);
@@ -77,16 +131,24 @@ fn draw_back() {
 pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
     let t = get_time() as f32;
     backdrop(true, t);
-    pixel_title("SETTINGS", -208., 7.);
-    // Three moving faders echo the option controls below.
-    for (i, color) in [CORAL, ARCADE_GOLD, SKYBLUE].into_iter().enumerate() {
-        let y = -129. + i as f32 * 26.;
-        let x = 43. * (t * 1.6 + i as f32 * 2.1).sin();
-        draw_rectangle(-71., y - 3., 142., 6., PANEL);
-        draw_rectangle(-71., y - 3., 71. + x, 6., color);
-        draw_rectangle(x - 7., y - 9., 14., 20., INK);
-        draw_rectangle(x - 7., y - 9., 14., 17., WHITE);
-        draw_rectangle(x - 3., y - 5., 6., 9., color);
+    if layout() == Layout::Wide {
+        pixel_title("SETTINGS", -134., 4.);
+    } else {
+        pixel_title(
+            "SETTINGS",
+            -208.,
+            if crate::touch_layout() { 6. } else { 7. },
+        );
+        // Three moving faders echo the option controls below.
+        for (i, color) in [CORAL, ARCADE_GOLD, SKYBLUE].into_iter().enumerate() {
+            let y = -129. + i as f32 * 26.;
+            let x = 43. * (t * 1.6 + i as f32 * 2.1).sin();
+            draw_rectangle(-71., y - 3., 142., 6., PANEL);
+            draw_rectangle(-71., y - 3., 71. + x, 6., color);
+            draw_rectangle(x - 7., y - 9., 14., 20., INK);
+            draw_rectangle(x - 7., y - 9., 14., 17., WHITE);
+            draw_rectangle(x - 3., y - 5., 6., 9., color);
+        }
     }
     let hover = setting_at(mouse_position().into()).map(|(option, _)| option);
     for (i, option) in SettingOption::ALL.into_iter().enumerate() {
@@ -96,31 +158,71 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
             option == menu.selected_option(),
             hover == Some(option),
         );
+        if crate::touch_layout() {
+            let prev = selector(rect, true);
+            let next = selector(rect, false);
+            let title = if option == SettingOption::ItemFrequency {
+                "Item rate"
+            } else {
+                option.label()
+            };
+            label(title, (rect.x + prev.x) / 2., mid, 20, text);
+            draw_rectangle(prev.x, mid - 22., next.right() - prev.x, 44., INK);
+            label(
+                settings.value_label(option),
+                prev.right() + 32.,
+                mid,
+                16,
+                WHITE,
+            );
+            label("<", prev.center().x, mid, 24, ARCADE_GOLD);
+            label(">", next.center().x, mid, 24, ARCADE_GOLD);
+            continue;
+        }
         draw_text(option.label(), rect.x + 14., mid + 7., 22., text);
         draw_rectangle(40., mid - 15., 110., 30., INK);
         label(settings.value_label(option), 95., mid, 19, WHITE);
         label("<", 51., mid, 16, CORAL);
         label(">", 139., mid, 16, CORAL);
     }
-    label("Tap a row or use Left and Right", 0., 123., 17, MUTED);
+    match layout() {
+        Layout::Portrait => label("Tap the arrows to change a setting", 0., 123., 17, WHITE),
+        Layout::Wide => label("Tap the arrows to change a setting", 0., 63., 16, WHITE),
+        Layout::Desktop => label("Tap a row or use Left and Right", 0., 123., 17, MUTED),
+    }
     draw_back();
 }
 
 pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabled: &[PowerUp]) {
     let view = viewport();
-    let half = view.h.min(600.) / 2.;
+    let half = half_height(view, gallery.layout);
     let t = get_time() as f32;
     backdrop(true, t);
-    pixel_title("ITEM OVERVIEW", -half + 12., 4.5);
+    if gallery.layout != Layout::Wide {
+        pixel_title(
+            "ITEM OVERVIEW",
+            -half + 8.,
+            match gallery.layout {
+                Layout::Wide | Layout::Portrait => 4.,
+                Layout::Desktop => 4.5,
+            },
+        );
+    }
     // Populate the font atlas before any cards are submitted to WebGL.
-    let font_size = if card(view, 0).w >= 150. { 17 } else { 15 };
+    let font_size = if crate::touch_layout() {
+        16
+    } else if card(view, gallery.layout, 0).w >= 150. {
+        17
+    } else {
+        15
+    };
     for item in &POWER_UP_CATALOG[gallery.visible()] {
-        measure_text(item.name, None, font_size, 1.);
+        measure_text(item.name, None, typography(font_size).0, 1.);
     }
     let hover = item_at(gallery, mouse_position().into());
     for i in gallery.visible() {
         let item = &POWER_UP_CATALOG[i];
-        let rect = card(view, i);
+        let rect = card(view, gallery.layout, i);
         let selected = i == gallery.selected_index();
         let active = enabled.contains(&item.power_up);
         let (face, shadow, text) = if selected {
@@ -131,8 +233,14 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
             (color_u8!(34, 38, 61, 255), BLACK, MUTED)
         };
         let mid = button_face(rect, face, shadow, hover == Some(i));
-        let center = vec2(rect.center().x, mid - 8.);
-        let size = (rect.h - 20.).min(55.);
+        let (center, size) = if crate::touch_layout() {
+            (
+                vec2(rect.center().x - 7., mid - 9.),
+                (rect.h - 23.).min(88.),
+            )
+        } else {
+            (vec2(rect.center().x, mid - 8.), (rect.h - 20.).min(55.))
+        };
         super::pickups::draw(
             textures,
             item.power_up,
@@ -150,33 +258,67 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
         } else {
             ("OFF", CORAL)
         };
-        label(state, status.x, status.y, 13, color);
+        label(
+            state,
+            status.x,
+            status.y,
+            if crate::touch_layout() { 14 } else { 13 },
+            color,
+        );
         label(
             item.name,
-            center.x,
+            rect.center().x,
             mid + rect.h / 2. - 11.,
             font_size,
             text,
         );
     }
-    description(gallery.selected_item(), half - 132.);
-    label(
-        &format!(
-            "Tap or Space to toggle    |    Page {} / {}",
+    if crate::touch_layout() {
+        let item = gallery.selected_item();
+        let text = if item.power_up == PowerUp::StickyPaddle {
+            "Catches balls on the paddle. Lift to release."
+        } else {
+            item.description
+        };
+        let wide = gallery.layout == Layout::Wide;
+        wrapped(
+            text,
+            0.,
+            half - if wide { 91. } else { 114. },
+            view.w - 18.,
+            16,
+            WHITE,
+        );
+        let hint = format!(
+            "Tap to toggle   |   {} / {}",
             gallery.page() + 1,
-            PAGE_COUNT
-        ),
-        0.,
-        half - 79.,
-        16,
-        MUTED,
-    );
+            gallery.layout.page_count()
+        );
+        if wide {
+            label(&hint, 0., -half + 19., 16, MUTED);
+        } else {
+            label(&hint, 0., half - 74., 16, MUTED);
+        }
+    } else {
+        description(gallery.selected_item(), half - 132.);
+        label(
+            &format!(
+                "Tap or Space to toggle    |    Page {} / {}",
+                gallery.page() + 1,
+                gallery.layout.page_count()
+            ),
+            0.,
+            half - 79.,
+            16,
+            MUTED,
+        );
+    }
     let hover = page_at(mouse_position().into());
     for (delta, text, enabled) in [
         (-1, "<", gallery.page() > 0),
-        (1, ">", gallery.page() + 1 < PAGE_COUNT),
+        (1, ">", gallery.page() + 1 < gallery.layout.page_count()),
     ] {
-        let rect = page_button(view, delta);
+        let rect = page_button(view, layout(), delta);
         let mid = button_face(
             rect,
             if enabled { ARCADE_GOLD } else { PANEL },
@@ -213,21 +355,34 @@ fn description(item: &ItemInfo, y: f32) {
 mod tests {
     use super::*;
     #[test]
+    fn touch_selectors_have_distinct_targets() {
+        let row = Rect::new(-150., -28., 300., 56.);
+        let prev = selector(row, true);
+        let next = selector(row, false);
+        assert!(!prev.overlaps(&next));
+        for r in [prev, next] {
+            assert!(r.w >= 44. && r.h >= 44. && row.contains(r.center()));
+        }
+    }
+    #[test]
     fn cards_and_back_button_have_separate_hit_targets() {
-        for (w, h) in [(416., 480.), (416., 900.), (1024., 480.)] {
+        for (layout, w, h) in [
+            (Layout::Desktop, 416., 480.),
+            (Layout::Portrait, 320., 480.),
+            (Layout::Wide, 496., 288.),
+        ] {
             let view = Rect::new(-w / 2., -h / 2., w, h);
-            for i in 0..POWER_UP_CATALOG.len() {
-                let rect = card(view, i);
-                assert!(
-                    view.contains(rect.point()) && view.contains(vec2(rect.right(), rect.bottom()))
-                );
-                assert!(!rect.overlaps(&back_button(view)));
-                for delta in [-1, 1] {
-                    assert!(!rect.overlaps(&page_button(view, delta)));
-                    assert!(!back_button(view).overlaps(&page_button(view, delta)));
-                }
-                for j in i / PAGE_SIZE * PAGE_SIZE..i {
-                    assert!(!rect.overlaps(&card(view, j)));
+            let mut buttons = vec![
+                back_button(view, layout),
+                page_button(view, layout, -1),
+                page_button(view, layout, 1),
+            ];
+            buttons.extend((0..layout.page_size()).map(|i| card(view, layout, i)));
+            for (i, r) in buttons.iter().enumerate() {
+                assert!(view.contains(r.point()) && view.contains(vec2(r.right(), r.bottom())));
+                assert!(buttons[..i].iter().all(|other| !r.overlaps(other)));
+                if layout != Layout::Desktop {
+                    assert!(r.w >= 44. && r.h >= 44.);
                 }
             }
         }

@@ -3,10 +3,28 @@ use crate::{
     settings::SettingsMenuState,
 };
 
-pub const GALLERY_COLUMNS: usize = 3;
-pub const GALLERY_ROWS: usize = 3;
-pub const PAGE_SIZE: usize = GALLERY_COLUMNS * GALLERY_ROWS;
-pub const PAGE_COUNT: usize = POWER_UP_CATALOG.len().div_ceil(PAGE_SIZE);
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Layout {
+    #[default]
+    Desktop,
+    Portrait,
+    Wide,
+}
+
+impl Layout {
+    pub fn columns(self) -> usize {
+        if self == Self::Portrait { 2 } else { 3 }
+    }
+    pub fn rows(self) -> usize {
+        if self == Self::Wide { 2 } else { 3 }
+    }
+    pub fn page_size(self) -> usize {
+        self.columns() * self.rows()
+    }
+    pub fn page_count(self) -> usize {
+        POWER_UP_CATALOG.len().div_ceil(self.page_size())
+    }
+}
 
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum MenuOption {
@@ -69,23 +87,28 @@ impl MainMenuState {
 
 #[derive(Clone, Default)]
 pub struct GalleryState {
+    pub layout: Layout,
     pub(crate) selected_index: usize,
 }
 
 impl GalleryState {
     pub fn page(&self) -> usize {
-        self.selected_index / PAGE_SIZE
+        self.selected_index / self.layout.page_size()
     }
 
     pub fn visible(&self) -> std::ops::Range<usize> {
-        let start = self.page() * PAGE_SIZE;
-        start..(start + PAGE_SIZE).min(POWER_UP_CATALOG.len())
+        let start = self.page() * self.layout.page_size();
+        start..(start + self.layout.page_size()).min(POWER_UP_CATALOG.len())
     }
 
     pub fn change_page(&mut self, delta: isize) {
-        let page = self.page().saturating_add_signed(delta).min(PAGE_COUNT - 1);
-        self.selected_index =
-            (page * PAGE_SIZE + self.selected_index % PAGE_SIZE).min(POWER_UP_CATALOG.len() - 1);
+        let page = self
+            .page()
+            .saturating_add_signed(delta)
+            .min(self.layout.page_count() - 1);
+        self.selected_index = (page * self.layout.page_size()
+            + self.selected_index % self.layout.page_size())
+        .min(POWER_UP_CATALOG.len() - 1);
     }
 
     pub fn selected_index(&self) -> usize {
@@ -97,7 +120,7 @@ impl GalleryState {
     }
 
     pub fn move_left(&mut self) {
-        if !self.selected_index.is_multiple_of(GALLERY_COLUMNS) {
+        if !self.selected_index.is_multiple_of(self.layout.columns()) {
             self.selected_index -= 1;
         }
     }
@@ -105,19 +128,21 @@ impl GalleryState {
     pub fn move_right(&mut self) {
         let next_item = self.selected_index + 1;
 
-        if next_item < POWER_UP_CATALOG.len() && !next_item.is_multiple_of(GALLERY_COLUMNS) {
+        if next_item < POWER_UP_CATALOG.len() && !next_item.is_multiple_of(self.layout.columns()) {
             self.selected_index = next_item;
         }
     }
 
     pub fn move_up(&mut self) {
-        self.selected_index = self.selected_index.saturating_sub(GALLERY_COLUMNS);
+        self.selected_index = self.selected_index.saturating_sub(self.layout.columns());
     }
 
     pub fn move_down(&mut self) {
-        let next_item = self.selected_index + GALLERY_COLUMNS;
+        let next_item = self.selected_index + self.layout.columns();
 
-        if self.selected_index / GALLERY_COLUMNS < (POWER_UP_CATALOG.len() - 1) / GALLERY_COLUMNS {
+        if self.selected_index / self.layout.columns()
+            < (POWER_UP_CATALOG.len() - 1) / self.layout.columns()
+        {
             self.selected_index = next_item.min(POWER_UP_CATALOG.len() - 1);
         }
     }
@@ -229,29 +254,54 @@ mod tests {
         gallery.change_page(-1);
         assert_eq!(gallery.page(), 0);
         let mut seen = Vec::new();
-        for page in 0..PAGE_COUNT {
+        for page in 0..Layout::Desktop.page_count() {
             assert_eq!(gallery.page(), page);
             seen.extend(gallery.visible());
             gallery.change_page(1);
         }
         assert_eq!(seen, (0..POWER_UP_CATALOG.len()).collect::<Vec<_>>());
-        assert_eq!(gallery.page(), PAGE_COUNT - 1);
-        gallery.selected_index = PAGE_SIZE - 1;
+        assert_eq!(gallery.page(), Layout::Desktop.page_count() - 1);
+        gallery.selected_index = Layout::Desktop.page_size() - 1;
         gallery.change_page(1);
         assert_eq!(
             gallery.selected_index(),
-            (2 * PAGE_SIZE).min(POWER_UP_CATALOG.len()) - 1
+            (2 * Layout::Desktop.page_size()).min(POWER_UP_CATALOG.len()) - 1
         );
     }
 
     #[test]
     fn arrow_keys_cross_pages() {
         let mut gallery = GalleryState {
-            selected_index: PAGE_SIZE - 1,
+            layout: Layout::Desktop,
+            selected_index: Layout::Desktop.page_size() - 1,
         };
         gallery.move_down();
         assert_eq!(gallery.page(), 1);
         gallery.move_up();
         assert_eq!(gallery.page(), 0);
+    }
+
+    #[test]
+    fn rotation_keeps_the_selected_item_visible() {
+        let mut gallery = GalleryState::default();
+        for i in 0..POWER_UP_CATALOG.len() {
+            gallery.selected_index = i;
+            for layout in [Layout::Portrait, Layout::Wide, Layout::Desktop] {
+                gallery.layout = layout;
+                assert!(gallery.visible().contains(&i));
+                assert_eq!(gallery.selected_index(), i);
+            }
+        }
+        for layout in [Layout::Portrait, Layout::Wide] {
+            gallery.layout = layout;
+            gallery.selected_index = 0;
+            gallery.move_down();
+            assert_eq!(gallery.selected_index(), layout.columns());
+            gallery.change_page(100);
+            assert_eq!(gallery.visible().end, POWER_UP_CATALOG.len());
+            assert_eq!(gallery.page(), layout.page_count() - 1);
+            gallery.change_page(-1);
+            assert_eq!(gallery.page(), layout.page_count() - 2);
+        }
     }
 }

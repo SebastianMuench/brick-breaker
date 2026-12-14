@@ -13,27 +13,71 @@ fn cell(i: usize) -> Vec2 {
     let (x, y) = CELLS[i];
     vec2(x as f32 * 32., y as f32 * 56. - 144.)
 }
+// Keep the hexes and their input circles in the original board coordinates.
+fn board_camera() -> Camera2D {
+    let view = viewport();
+    let (center, scale) = match layout() {
+        Layout::Desktop => return camera(view),
+        Layout::Portrait => (vec2(0., -58.), 0.95),
+        Layout::Wide => (vec2(-92., 0.), 0.92),
+    };
+    let mut cam = camera(view);
+    cam.zoom *= scale;
+    cam.target = vec2(0., -32.) - center / scale;
+    cam
+}
 fn card(i: usize) -> Rect {
+    if layout() == Layout::Portrait {
+        return Rect::new(
+            -154. + (i % 2) as f32 * 158.,
+            90. + (i / 2) as f32 * 54.,
+            150.,
+            45.,
+        );
+    }
+    if layout() == Layout::Wide {
+        return Rect::new(67., -107. + i as f32 * 53., 174., 44.);
+    }
     Rect::new(-190. + i as f32 * 97., 122., 89., 65.)
 }
 fn portrait(i: usize) -> Rect {
+    if layout() == Layout::Portrait {
+        let w = (viewport().w - 16.).min(392.);
+        return Rect::new(-w / 2., -156. + i as f32 * 128., w, 117.);
+    }
+    if layout() == Layout::Wide {
+        return Rect::new(-239. + i as f32 * 163., -94., 152., 219.);
+    }
     let s = (viewport().w / 416.).clamp(1., 1.16);
     Rect::new((-201. + i as f32 * 137.) * s, -115. * s, 128. * s, 246. * s)
 }
 fn brick(i: usize, g: &Game) -> Rect {
-    let width = 400. / g.entities.grid.columns() as f32;
+    let view = viewport();
+    let w = if crate::touch_layout() {
+        (view.w - 16.).min(520.)
+    } else {
+        400.
+    };
+    let width = w / g.entities.grid.columns() as f32;
+    let (top, h) = match layout() {
+        Layout::Desktop => (-155., 33.),
+        Layout::Portrait => (-view.h / 2. + 75., (view.h - 122.) / 10.),
+        Layout::Wide => (-view.h / 2. + 48., (view.h - 76.) / 10.),
+    };
     Rect::new(
-        -200. + (i % BLOCKS_W) as f32 * width,
-        -155. + (i / BLOCKS_W) as f32 * 33.,
+        -w / 2. + (i % BLOCKS_W) as f32 * width,
+        top + (i / BLOCKS_W) as f32 * h,
         width,
-        33.,
+        h,
     )
 }
 
-fn tap(c: &Challenge, g: &Game, p: Vec2) -> Input {
+fn tap(c: &Challenge, g: &Game, screen: Vec2) -> Input {
+    let p = camera(viewport()).screen_to_world(screen);
     let index = match c.phase {
         Phase::Travel => {
-            if let Some(i) = (0..19).find(|&i| cell(i).distance(p) < 32.) {
+            let board_point = board_camera().screen_to_world(screen);
+            if let Some(i) = (0..CELLS.len()).find(|&i| cell(i).distance(board_point) < 32.) {
                 return Input::Move(i);
             }
             (0..4).find(|&i| card(i).contains(p))
@@ -47,7 +91,7 @@ fn tap(c: &Challenge, g: &Game, p: Vec2) -> Input {
 
 pub fn input(c: &Challenge, g: &Game, press: Option<Vec2>) -> Input {
     if let Some(p) = press {
-        return tap(c, g, camera(viewport()).screen_to_world(p));
+        return tap(c, g, p);
     }
     for (key, action) in [
         (KeyCode::Left, Input::Horizontal(-1)),
@@ -91,7 +135,12 @@ fn symbol(p: Vec2, bits: [u8; 7], size: f32, color: Color) {
 }
 
 fn island(c: Challenge) {
-    pixel_title("EL DORADO", -232., 4.);
+    match layout() {
+        Layout::Desktop => pixel_title("EL DORADO", -232., 4.),
+        Layout::Portrait => pixel_title("EL DORADO", -237., 4.),
+        Layout::Wide => label("EL DORADO", 154., -128., 22, ARCADE_GOLD),
+    }
+    set_camera(&board_camera());
     let selected = c.selected_tile();
     for i in 0..19 {
         let p = cell(i);
@@ -153,9 +202,13 @@ fn island(c: Challenge) {
                     PAPER
                 },
             );
+            if crate::touch_layout() {
+                draw_rectangle(p.x + 1., y - 11., 19., 23., INK);
+            }
             label(&cost.to_string(), p.x + 10., y, 23, WHITE);
         }
     }
+    set_camera(&camera(viewport()));
     for (i, (kind, n)) in c.trek.hand.into_iter().enumerate() {
         let r = card(i);
         let (color, name, bits) = terrain(kind);
@@ -172,7 +225,14 @@ fn island(c: Challenge) {
             WOOD,
             false,
         );
-        if n > 0 {
+        if n > 0 && crate::touch_layout() {
+            let y = r.center().y;
+            draw_rectangle(r.x + 4., r.y + 4., 30., r.h - 8., color);
+            symbol(vec2(r.x + 19., y), bits, 3., PAPER);
+            label(name, x + 3., y, 17, INK);
+            draw_rectangle(r.right() - 27., y - 15., 23., 30., INK);
+            label(&n.to_string(), r.right() - 16., y, 22, WHITE);
+        } else if n > 0 {
             draw_rectangle(r.x + 5., r.y + 5., r.w - 10., 33., color);
             symbol(
                 vec2(x - 12., r.y + 20.),
@@ -190,20 +250,30 @@ fn island(c: Challenge) {
             label("-", x, r.center().y, 25, MUTED);
         }
     }
-    label(
-        "Karte < >    Ziel hoch/runter    Enter",
-        0.,
-        207.,
-        18,
-        WHITE,
-    );
-    label(
-        "Tippe Karte + Feld. Wechsel kostet den Rest.",
-        0.,
-        226.,
-        17,
-        PAPER,
-    );
+    if crate::touch_layout() {
+        let (x, y) = if layout() == Layout::Wide {
+            (154., 113.)
+        } else {
+            (0., 211.)
+        };
+        label("Karte + Feld antippen", x, y, 16, WHITE);
+        label("Wechsel kostet den Rest.", x, y + 19., 16, PAPER);
+    } else {
+        label(
+            "Karte < >    Ziel hoch/runter    Enter",
+            0.,
+            207.,
+            18,
+            WHITE,
+        );
+        label(
+            "Tippe Karte + Feld. Wechsel kostet den Rest.",
+            0.,
+            226.,
+            17,
+            PAPER,
+        );
+    }
     if c.phase == Phase::Lost {
         button_face(Rect::new(-159., -65., 318., 58.), INK, WOOD, false);
         label("Kein Zug mehr möglich", 0., -37., 24, PAPER);
@@ -264,7 +334,91 @@ fn face(hero: Hero) -> Face {
     }
 }
 
+fn mobile_heroes(g: &Game, c: Challenge) {
+    let wide = layout() == Layout::Wide;
+    let y = if wide { -129. } else { -214. };
+    label("EL DORADO ERREICHT!", 0., y, 23, ARCADE_GOLD);
+    if c.phase == Phase::Reveal {
+        label("Wähle deinen Helden!", 0., y + 23., 18, PAPER);
+    }
+    for (i, hero) in c.offer.into_iter().enumerate() {
+        let selected = c.focus == i;
+        let chosen = c.phase == Phase::Chosen;
+        if chosen && !selected {
+            continue;
+        }
+        let mut r = portrait(i);
+        if chosen {
+            r.x -= r.center().x * (c.age * 3.).min(1.);
+            r.y -= r.center().y * (c.age * 3.).min(1.);
+        }
+        // Match the reveal delay before the challenge accepts a choice.
+        if !chosen && c.age < 0.65 {
+            let progress = ((c.age - i as f32 * 0.1) / 0.45).clamp(0., 1.);
+            if progress < 1. {
+                let w = r.w * (2. * progress - 1.).abs();
+                if w > 8. {
+                    let back = Rect::new(r.center().x - w / 2., r.y, w, r.h);
+                    button_face(back, WOOD, INK, false);
+                    let size = vec2(76. * w / r.w, 96.);
+                    let p = back.center() - size / 2.;
+                    draw_texture_ex(
+                        g.textures.power_up(crate::entities::PowerUp::ElDorado),
+                        p.x,
+                        p.y,
+                        WHITE,
+                        DrawTextureParams {
+                            dest_size: Some(size),
+                            ..Default::default()
+                        },
+                    );
+                }
+                continue;
+            }
+        }
+        let Face(name, ability, lines, _, bits) = face(hero);
+        button_face(r, if selected { ARCADE_GOLD } else { PANEL }, WOOD, false);
+        draw_rectangle(r.x + 4., r.y + 4., r.w - 8., r.h - 8., INK);
+        let x = if wide { r.center().x } else { r.x + 54. };
+        let y = if wide { r.y + 12. } else { r.y + 13. };
+        let k = hero as usize;
+        draw_texture_ex(
+            &g.textures.portraits,
+            x - 45.,
+            y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(
+                    (k % 3) as f32 * 96.,
+                    (k / 3) as f32 * 96.,
+                    96.,
+                    96.,
+                )),
+                dest_size: Some(Vec2::splat(90.)),
+                ..Default::default()
+            },
+        );
+        symbol(vec2(x + 37., y + 78.), bits, 2.5, ARCADE_GOLD);
+        let x = if wide { x } else { r.center().x + 48. };
+        let y = if wide { r.y + 117. } else { r.y + 21. };
+        label(name, x, y, if wide { 16 } else { 19 }, WHITE);
+        label(ability, x, y + 21., 17, ARCADE_GOLD);
+        wrapped(
+            &lines.join(" "),
+            x,
+            y + 45.,
+            if wide { 139. } else { r.w - 117. },
+            16,
+            PAPER,
+        );
+    }
+}
+
 fn heroes(g: &Game, c: Challenge) {
+    if crate::touch_layout() {
+        mobile_heroes(g, c);
+        return;
+    }
     label("EL DORADO ERREICHT!", 0., -195., 32, ARCADE_GOLD);
     label("Wähle deinen Helden!", 0., -156., 23, PAPER);
     let chosen = c.phase == Phase::Chosen;
@@ -382,11 +536,22 @@ pub fn draw(g: &Game, c: Challenge) {
         Phase::Travel | Phase::Lost => island(c),
         Phase::Reveal | Phase::Chosen => heroes(g, c),
         Phase::Target => {
-            label("THREE WISHES", 0., -214., 27, ARCADE_GOLD);
+            let top = if crate::touch_layout() {
+                viewport().y + 14.
+            } else {
+                -214.
+            };
+            label(
+                "THREE WISHES",
+                0.,
+                top,
+                if crate::touch_layout() { 21 } else { 27 },
+                ARCADE_GOLD,
+            );
             label(
                 &format!("Noch {} Wünsche", g.entities.heroes.wishes),
                 0.,
-                -181.,
+                top + if crate::touch_layout() { 21. } else { 33. },
                 19,
                 PAPER,
             );
@@ -409,9 +574,17 @@ pub fn draw(g: &Game, c: Challenge) {
                 );
             }
             label(
-                "Stein antippen oder Pfeiltasten + Enter",
+                if crate::touch_layout() {
+                    "Stein antippen"
+                } else {
+                    "Stein antippen oder Pfeiltasten + Enter"
+                },
                 0.,
-                205.,
+                if crate::touch_layout() {
+                    viewport().h / 2. - 14.
+                } else {
+                    205.
+                },
                 19,
                 WHITE,
             );

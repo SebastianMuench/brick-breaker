@@ -5,11 +5,52 @@ pub(super) const INK: Color = color_u8!(22, 21, 40, 255);
 pub(super) const ARCADE_GOLD: Color = color_u8!(255, 202, 63, 255);
 pub(super) const CORAL: Color = color_u8!(255, 101, 109, 255);
 
-// Render and hit-test in a centered area at least 416 by 480 units.
+pub(super) use crate::menu::Layout;
+
+pub(crate) fn layout() -> Layout {
+    if !crate::touch_layout() {
+        Layout::Desktop
+    } else if screen_width() >= screen_height() * 1.35 {
+        Layout::Wide
+    } else {
+        Layout::Portrait
+    }
+}
+
+// Use CSS pixels on phones, scaling only when the minimum canvas would
+// overflow or when a larger display can accommodate larger controls.
+fn extent(size: Vec2, layout: Layout) -> Vec2 {
+    let (w, h) = match layout {
+        Layout::Desktop => return size * (416. / size.x).max(480. / size.y),
+        Layout::Portrait => (320., 480.),
+        Layout::Wide => (496., 288.),
+    };
+    size * (w / size.x)
+        .max(h / size.y)
+        .max((390. / size.min_element()).min(1.))
+}
 pub(super) fn viewport() -> Rect {
-    let size = vec2(screen_width(), screen_height());
-    let extent = size * (416. / size.x).max(480. / size.y);
-    Rect::new(-extent.x / 2., -extent.y / 2., extent.x, extent.y)
+    let size = extent(vec2(screen_width(), screen_height()), layout());
+    Rect::new(-size.x / 2., -size.y / 2., size.x, size.y)
+}
+
+pub(super) fn wrapped(text: &str, x: f32, y: f32, width: f32, size: u16, color: Color) {
+    let (font_size, aspect) = typography(size);
+    let mut line = String::new();
+    let mut top = y;
+    for word in text.split_whitespace() {
+        let next = format!("{line} {word}");
+        if !line.is_empty() && measure_text(&next, None, font_size, 1.).width * aspect > width {
+            label(&line, x, top, size, color);
+            top += size as f32 + 2.;
+            line.clear();
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    label(&line, x, top, size, color);
 }
 
 pub(super) fn camera(view: Rect) -> Camera2D {
@@ -19,14 +60,30 @@ pub(super) fn camera(view: Rect) -> Camera2D {
     }
 }
 
+// The arcade face has a small cap height. Use taller glyphs on phones
+// and measure with the same horizontal scale for wrapping and centering.
+pub(super) fn typography(size: u16) -> (u16, f32) {
+    if crate::touch_layout() {
+        let font_size = (size as f32 * 1.3).round() as u16;
+        (font_size, size as f32 / font_size as f32)
+    } else {
+        (size, 1.)
+    }
+}
+
 pub(super) fn label(text: &str, x: f32, y: f32, size: u16, color: Color) {
-    let m = measure_text(text, None, size, 1.);
-    draw_text(
+    let (font_size, font_scale_aspect) = typography(size);
+    let m = measure_text(text, None, font_size, 1.);
+    draw_text_ex(
         text,
-        x - m.width / 2.,
+        x - m.width * font_scale_aspect / 2.,
         y + m.offset_y - m.height / 2.,
-        size as f32,
-        color,
+        TextParams {
+            font_size,
+            font_scale_aspect,
+            color,
+            ..Default::default()
+        },
     );
 }
 
@@ -48,6 +105,9 @@ pub(super) fn button_face(rect: Rect, fill: Color, shadow: Color, hover: bool) -
 }
 
 pub(super) fn cursor(focus: Rect) {
+    if crate::touch_layout() {
+        return;
+    }
     let mid = focus.y + focus.h / 2.;
     for i in 0..4 {
         let step = i as f32 * 4.;
@@ -67,11 +127,16 @@ pub(super) fn backdrop(bright: bool, t: f32) {
     clear_background(NIGHT);
 
     // Deterministic particles leave the gameplay random sequence untouched.
+    let clear_area = if crate::touch_layout() {
+        vec2(280., 360.)
+    } else {
+        vec2(190., 305.)
+    };
     for i in 0..96 {
         let n = i as f32;
         let x = view.x + (n * 0.618034).fract() * view.w;
         let y = view.y + (n * 0.7548777 + t * (0.03 + n % 5. * 0.02)).fract() * view.h;
-        if x.abs() < 190. && y.abs() < 305. {
+        if x.abs() < clear_area.x && y.abs() < clear_area.y {
             continue;
         }
         if bright {
@@ -155,5 +220,24 @@ pub(super) fn pixel_title(title: &str, y: f32, unit: f32) {
             }
         }
         x += 6. * unit;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn phone_canvas_keeps_css_pixel_minimums() {
+        for (w, h, layout) in [
+            (320., 516., Layout::Portrait),
+            (390., 792., Layout::Portrait),
+            (430., 880., Layout::Portrait),
+            (516., 296., Layout::Wide),
+            (792., 366., Layout::Wide),
+        ] {
+            let ui = extent(vec2(w, h), layout);
+            assert!(ui.x <= w && ui.y <= h);
+            assert!((ui.x / ui.y - w / h).abs() < 0.001);
+        }
     }
 }
