@@ -12,8 +12,7 @@ use macroquad::{
 use crate::{
     BLOCKS_H, BLOCKS_W, WORLD_H, WORLD_W,
     entities::{
-        BEER_FOUNTAIN_FRAME_COUNT, BEER_FOUNTAIN_FRAME_TIME, BallEffect,
-        CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, FallingPowerUp, PowerUp,
+        BallEffect, CHARCOAL_BLOCK_FRAME_COUNT, CHARCOAL_BLOCK_FRAME_TIME, FallingPowerUp, PowerUp,
     },
     game::Game,
 };
@@ -179,7 +178,7 @@ pub fn draw_game(game: &Game) {
 
 fn draw_player(game: &Game, color: Color) {
     if game.timers.beer_fountain_end_time > 0.0 {
-        draw_beer_fountain(game, color);
+        super::fountain::draw_beer_fountain(game, color);
     } else {
         draw_texture_ex(
             &game.textures.paddle,
@@ -218,56 +217,6 @@ fn draw_power_up(game: &Game, power_up: &FallingPowerUp, color: Color) {
             ..Default::default()
         },
     );
-}
-
-fn draw_beer_fountain(game: &Game, color: Color) {
-    let fountain = game.entities.player.beer_fountain_rect();
-    let bottle = game.entities.player.upright_beer_bottle_rect();
-    let splash = game.entities.player.beer_fountain_splash_rect();
-    let frame_width = game.textures.beer_fountain_sheet.width() / BEER_FOUNTAIN_FRAME_COUNT as f32;
-    let frame_height = game.textures.beer_fountain_sheet.height();
-    let frame = ((get_time() / BEER_FOUNTAIN_FRAME_TIME) as usize) % BEER_FOUNTAIN_FRAME_COUNT;
-
-    draw_texture_ex(
-        &game.textures.beer_fountain_sheet,
-        fountain.x,
-        fountain.y,
-        color,
-        DrawTextureParams {
-            dest_size: Some(Vec2::new(fountain.width, fountain.height)),
-            source: Some(TextureRect::new(
-                frame as f32 * frame_width,
-                0.0,
-                frame_width,
-                frame_height,
-            )),
-            ..Default::default()
-        },
-    );
-
-    draw_texture_ex(
-        &game.textures.upright_beer_bottle,
-        bottle.x,
-        bottle.y,
-        color,
-        DrawTextureParams {
-            dest_size: Some(Vec2::new(bottle.width, bottle.height)),
-            ..Default::default()
-        },
-    );
-
-    if game.timers.beer_fountain_splash_end_time > 0.0 {
-        draw_texture_ex(
-            &game.textures.beer_fountain_splash,
-            splash.x,
-            splash.y,
-            color,
-            DrawTextureParams {
-                dest_size: Some(Vec2::new(splash.width, splash.height)),
-                ..Default::default()
-            },
-        );
-    }
 }
 
 fn game_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {

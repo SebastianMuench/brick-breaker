@@ -3,9 +3,8 @@ use macroquad::prelude::*;
 use crate::{
     WORLD_H,
     entities::{
-        self, BEER_FOUNTAIN_DURATION_SECONDS, BEER_FOUNTAIN_SPLASH_DURATION_SECONDS, Ball,
-        BallEffect, FallingPowerUp, GRILL_DURATION_SECONDS, PaddleEffect, PowerUp,
-        Rect as EntityRect,
+        self, BEER_FOUNTAIN_DURATION_SECONDS, Ball, BallEffect, FallingPowerUp,
+        GRILL_DURATION_SECONDS, PaddleEffect, PowerUp, Rect as EntityRect,
     },
     game::Game,
 };
@@ -73,7 +72,6 @@ fn apply_collected_power_up(
         PowerUp::BeerFountain => {
             let now = get_time();
             game.timers.beer_fountain_end_time = now + BEER_FOUNTAIN_DURATION_SECONDS;
-            game.timers.beer_fountain_splash_end_time = now + BEER_FOUNTAIN_SPLASH_DURATION_SECONDS;
         }
         PowerUp::StickyPaddle => {
             game.entities
@@ -105,10 +103,6 @@ pub fn update_beer_fountain(game: &mut Game) {
 
     if now > game.timers.beer_fountain_end_time {
         game.timers.beer_fountain_end_time = 0.0;
-    }
-
-    if now > game.timers.beer_fountain_splash_end_time {
-        game.timers.beer_fountain_splash_end_time = 0.0;
     }
 }
 

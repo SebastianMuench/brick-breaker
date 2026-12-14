@@ -15,9 +15,6 @@ const UPRIGHT_PADDLE_VISIBLE_W: f32 = PADDLE_VISIBLE_H;
 const UPRIGHT_PADDLE_VISIBLE_H: f32 = PADDLE_VISIBLE_W;
 
 pub const BEER_FOUNTAIN_DURATION_SECONDS: f64 = 20.0;
-pub const BEER_FOUNTAIN_SPLASH_DURATION_SECONDS: f64 = 0.25;
-pub const BEER_FOUNTAIN_FRAME_COUNT: usize = 8;
-pub const BEER_FOUNTAIN_FRAME_TIME: f64 = 0.1;
 pub const GRILL_DURATION_SECONDS: f64 = 20.0;
 pub const CHARCOAL_BLOCK_FRAME_COUNT: usize = 8;
 pub const CHARCOAL_BLOCK_FRAME_TIME: f64 = 0.12;
@@ -28,7 +25,6 @@ pub const BEER_FOUNTAIN_HEIGHT: f32 = WORLD_H * 0.36;
 pub const BEER_FOUNTAIN_HITBOX_WIDTH: f32 = WORLD_W * 0.07;
 pub const BEER_FOUNTAIN_HITBOX_HEIGHT: f32 = WORLD_H * 0.34;
 pub const BEER_FOUNTAIN_NECK_OVERLAP: f32 = WORLD_H * 0.012;
-pub const BEER_FOUNTAIN_SPLASH_SIZE: f32 = WORLD_W * 0.08;
 
 #[derive(Clone)]
 pub struct Paddle {
@@ -202,17 +198,6 @@ impl Paddle {
             y: fountain.y + fountain.height - BEER_FOUNTAIN_HITBOX_HEIGHT,
             width: BEER_FOUNTAIN_HITBOX_WIDTH,
             height: BEER_FOUNTAIN_HITBOX_HEIGHT,
-        }
-    }
-
-    pub fn beer_fountain_splash_rect(&self) -> Rect {
-        let bottle = self.upright_beer_bottle_rect();
-
-        Rect {
-            x: self.center_x() - BEER_FOUNTAIN_SPLASH_SIZE / 2.0,
-            y: bottle.y - BEER_FOUNTAIN_SPLASH_SIZE / 2.0,
-            width: BEER_FOUNTAIN_SPLASH_SIZE,
-            height: BEER_FOUNTAIN_SPLASH_SIZE,
         }
     }
 

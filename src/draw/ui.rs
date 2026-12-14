@@ -123,24 +123,12 @@ fn draw_centered_text(text: &str, font_size: u16, color: Color) {
     draw_text(text, x, y, font_size as f32, color);
 }
 
-pub fn draw_game_over(level: usize) {
-    draw_centered_text(
-        &format!("Retry level {level} - Tap or press Space"),
-        30,
-        WHITE,
-    );
-}
-
 pub fn draw_level_cleared(level: usize) {
     draw_centered_text(
         &format!("Level {level} clear! Tap or press Space"),
         30,
         YELLOW,
     );
-}
-
-pub fn draw_game_won() {
-    draw_centered_text("You won! Tap or Space to replay", 30, YELLOW);
 }
 
 pub fn draw_pause(level: usize) {

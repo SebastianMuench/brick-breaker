@@ -1,8 +1,7 @@
 use crate::{
     PADDLE_MOVE_DELTA, SPEED_MULTIPLYER,
     draw::{
-        self, draw_game, draw_game_over, draw_game_won, draw_item_overview, draw_menu, draw_pause,
-        draw_settings, set_game_camera,
+        self, draw_game, draw_item_overview, draw_menu, draw_pause, draw_settings, set_game_camera,
     },
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
     levels::{Board, LEVEL_COUNT, new_board},
@@ -75,8 +74,7 @@ pub struct GameTextures {
     pub rainbow_mode_power_up: Texture2D,
     pub fire_ball_power_up: Texture2D,
     pub fire_ball_effects: Vec<Texture2D>,
-    pub beer_fountain_sheet: Texture2D,
-    pub beer_fountain_splash: Texture2D,
+    pub beer_fountain_power_up: Texture2D,
     pub upright_beer_bottle: Texture2D,
     pub sticky_paddle_power_up: Texture2D,
     pub pool: Texture2D,
@@ -109,10 +107,7 @@ impl GameTextures {
                 load_texture("assets/fireball-beercap-3.png").await.unwrap(),
                 load_texture("assets/fireball-beercap-4.png").await.unwrap(),
             ],
-            beer_fountain_sheet: load_texture("assets/beer-fountain-sheet.png")
-                .await
-                .unwrap(),
-            beer_fountain_splash: load_texture("assets/beer-funnel-power-up.png")
+            beer_fountain_power_up: load_texture("assets/beer-funnel-power-up.png")
                 .await
                 .unwrap(),
             upright_beer_bottle: load_texture("assets/yachter-upright.png").await.unwrap(),
@@ -137,7 +132,7 @@ impl GameTextures {
             PowerUp::PaddleExpand => &self.paddle_expand_power_up,
             PowerUp::RainbowMode => &self.rainbow_mode_power_up,
             PowerUp::FireBall => &self.fire_ball_power_up,
-            PowerUp::BeerFountain => &self.beer_fountain_splash,
+            PowerUp::BeerFountain => &self.beer_fountain_power_up,
             PowerUp::StickyPaddle => &self.sticky_paddle_power_up,
             PowerUp::Pool => &self.pool,
             PowerUp::PartyBox => &self.partybox,
@@ -153,7 +148,6 @@ pub struct GameTimers {
     pub next_speed_increase_time: f64,
     pub rainbow_mode_end_time: f64,
     pub beer_fountain_end_time: f64,
-    pub beer_fountain_splash_end_time: f64,
     pub grill_end_time: f64,
     pub toast: Option<Toast>,
     pub pool: Option<Pool>,
@@ -167,7 +161,6 @@ impl GameTimers {
             next_speed_increase_time: get_time() + 10.0,
             rainbow_mode_end_time: 0.0,
             beer_fountain_end_time: 0.0,
-            beer_fountain_splash_end_time: 0.0,
             grill_end_time: 0.0,
             toast: None,
             pool: None,
@@ -205,10 +198,7 @@ impl Game {
         }
     }
 
-    fn wait_for_start(&mut self, press: Option<Vec2>, level: usize) {
-        if press.is_none() && !is_key_pressed(KeyCode::Space) {
-            return;
-        }
+    fn start_level(&mut self, level: usize) {
         self.dragging = false;
         self.entities = GameEntities::new(level, self.settings.item_frequency.drop_chance());
         self.state = GameState::Playing;
@@ -242,9 +232,28 @@ impl Game {
                     self.state = GameState::Playing;
                 }
             }
-            GameState::LevelCleared => self.wait_for_start(press, self.entities.level + 1),
-            GameState::GameOver => self.wait_for_start(press, self.entities.level),
-            GameState::GameWon => self.wait_for_start(press, 0),
+            GameState::LevelCleared => {
+                if press.is_some() || is_key_pressed(KeyCode::Space) {
+                    self.start_level(self.entities.level + 1);
+                }
+            }
+            GameState::GameOver | GameState::GameWon => {
+                use draw::result::Action;
+                let tapped = press.and_then(draw::result::action_at);
+                if is_key_pressed(KeyCode::Escape) || tapped == Some(Action::Menu) {
+                    self.state = Menu;
+                    self.ui.main_menu.selected_option = MenuOption::Play;
+                } else if is_key_pressed(KeyCode::Space)
+                    || is_key_pressed(KeyCode::Enter)
+                    || tapped == Some(Action::Play)
+                {
+                    self.start_level(if matches!(self.state, GameState::GameWon) {
+                        0
+                    } else {
+                        self.entities.level
+                    });
+                }
+            }
         }
     }
 
@@ -255,10 +264,7 @@ impl Game {
         }
         if tapped.is_some() || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
             match self.ui.main_menu.selected_option() {
-                MenuOption::Play => {
-                    self.timers = GameTimers::new();
-                    self.state = GameState::Playing;
-                }
+                MenuOption::Play => self.start_level(0),
                 MenuOption::Settings => {
                     self.state = GameState::Settings;
                 }
@@ -376,20 +382,13 @@ impl Game {
                 draw::set_ui_camera();
                 draw_pause(self.entities.level + 1);
             }
-            GameState::GameOver => {
-                self.draw_playing();
-                draw::set_ui_camera();
-                draw_game_over(self.entities.level + 1);
+            GameState::GameOver | GameState::GameWon => {
+                draw::result::draw_result(&self.entities, matches!(self.state, GameState::GameWon));
             }
             GameState::LevelCleared => {
                 self.draw_playing();
                 draw::set_ui_camera();
                 draw::draw_level_cleared(self.entities.level + 1);
-            }
-            GameState::GameWon => {
-                self.draw_playing();
-                draw::set_ui_camera();
-                draw_game_won();
             }
         }
     }
