@@ -3,8 +3,8 @@ use macroquad::prelude::*;
 use crate::{WORLD_H, entities::Ball, game::Game};
 
 pub fn increase_speed(game: &mut Game, speed_multiplier: f32) {
-    if get_time() > game.timers.next_speed_increase_time {
-        game.timers.next_speed_increase_time = get_time() + 10.0;
+    if game.timers.now > game.timers.next_speed_increase_time {
+        game.timers.next_speed_increase_time = game.timers.now + 10.0;
         for ball in game.entities.balls.iter_mut() {
             scale_ball_speed(ball, speed_multiplier);
         }

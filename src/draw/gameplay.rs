@@ -5,7 +5,6 @@ use macroquad::{
     miniquad::window::screen_size,
     shapes::draw_rectangle,
     texture::{DrawTextureParams, draw_texture_ex},
-    time::get_time,
 };
 
 use crate::{
@@ -21,15 +20,6 @@ const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
 pub fn draw_game(game: &Game) {
     let color = get_color(game);
 
-    super::ui::hud(
-        game.entities.level + 1,
-        game.entities
-            .blocks
-            .iter()
-            .flatten()
-            .filter(|b| b.hits_left > 0)
-            .count(),
-    );
     if let Some(pool) = &game.timers.pool {
         super::pool::draw_pool(pool);
     }
@@ -51,7 +41,7 @@ pub fn draw_game(game: &Game) {
                     let frame_width = game.textures.charcoal_block_sheet.width()
                         / CHARCOAL_BLOCK_FRAME_COUNT as f32;
                     let frame_height = game.textures.charcoal_block_sheet.height();
-                    let frame = ((get_time() / CHARCOAL_BLOCK_FRAME_TIME) as usize + i + j)
+                    let frame = ((game.timers.now / CHARCOAL_BLOCK_FRAME_TIME) as usize + i + j)
                         % CHARCOAL_BLOCK_FRAME_COUNT;
 
                     Some(TextureRect::new(
@@ -235,7 +225,7 @@ fn draw_power_up(game: &Game, power_up: &FallingPowerUp, color: Color) {
             power_up.x + power_up.width / 2.,
             power_up.y + power_up.height / 2.,
         );
-        super::partybox::draw_speaker(texture, center, power_up.height, get_time() as f32);
+        super::partybox::draw_speaker(texture, center, power_up.height, game.timers.now as f32);
         return;
     }
 
@@ -252,10 +242,21 @@ fn draw_power_up(game: &Game, power_up: &FallingPowerUp, color: Color) {
 }
 
 fn game_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
-    let scale = (width as f32 / WORLD_W).min(height as f32 / WORLD_H);
-    let w = (WORLD_W * scale).round() as i32;
-    let h = (WORLD_H * scale).round() as i32;
-    ((width - w) / 2, (height - h) / 2, w, h)
+    // Keep the full board when the HUD fits beside it. Otherwise leave a top margin.
+    let side = width.min(height);
+    let margin = if (width - side) / 2 >= super::ui::HUD_WIDTH * side / WORLD_W as i32 {
+        0
+    } else {
+        super::ui::HUD_HEIGHT * side / WORLD_H as i32
+    };
+    let size = width.min(height - margin);
+    // The viewport origin is at the bottom left.
+    (
+        (width - size) / 2,
+        ((height - size) / 2).min(height - size - margin),
+        size,
+        size,
+    )
 }
 
 pub fn paddle_target(screen_x: f32) -> f32 {
@@ -282,7 +283,7 @@ pub fn set_game_camera() {
 
 fn get_color(game: &Game) -> Color {
     if game.timers.rainbow_mode_end_time > 0.0 {
-        let t = get_time() as f32;
+        let t = game.timers.now as f32;
         Color::new(
             (t * 2.0).sin() * 0.5 + 0.5,
             (t * 2.0 + 2.0).sin() * 0.5 + 0.5,
@@ -308,10 +309,16 @@ mod tests {
     }
 
     #[test]
-    fn playfield_fits_and_stays_centered_after_resizing() {
+    fn playfield_stays_centered_when_margins_fit_the_hud() {
         assert_eq!(game_viewport(3840, 2160), (840, 0, 2160, 2160));
         assert_eq!(game_viewport(3440, 1440), (1000, 0, 1440, 1440));
         assert_eq!(game_viewport(900, 1601), (0, 350, 900, 900));
-        assert_eq!(game_viewport(800, 800), (0, 0, 800, 800));
+    }
+
+    #[test]
+    fn square_windows_leave_space_above_the_bricks() {
+        assert_eq!(game_viewport(800, 800), (24, 0, 752, 752));
+        assert_eq!(world_x(24., 800, 800), 0.);
+        assert_eq!(world_x(776., 800, 800), WORLD_W);
     }
 }

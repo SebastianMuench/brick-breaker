@@ -4,6 +4,7 @@ pub enum GameState {
     ItemOverview,
     Settings,
     Playing,
+    Pirates(crate::pirates::Challenge),
     Pause,
     LevelCleared,
     GameOver,

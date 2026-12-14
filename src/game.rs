@@ -22,7 +22,7 @@ use macroquad::{
     },
     math::Vec2,
     texture::{Texture2D, load_texture},
-    time::get_time,
+    time::get_frame_time,
 };
 
 #[derive(Clone)]
@@ -70,6 +70,7 @@ impl GameEntities {
 
 #[derive(Clone)]
 pub struct GameTextures {
+    pub pirates: draw::pirates::Art,
     pub rooms: draw::background::Rooms,
     pub paddle: Texture2D,
     pub block: Texture2D,
@@ -105,6 +106,7 @@ impl GameTextures {
         let beamer = load_texture("assets/beamer-power-up.png").await.unwrap();
         beamer.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
+            pirates: draw::pirates::Art::load().await,
             rooms: draw::background::Rooms::load().await,
             paddle: load_texture("assets/yachter.png").await.unwrap(),
             block: load_texture("assets/block.png").await.unwrap(),
@@ -146,6 +148,7 @@ impl GameTextures {
 
     pub fn power_up(&self, power_up: PowerUp) -> &Texture2D {
         match power_up {
+            PowerUp::VerraeterAnBord => &self.pirates.box_art,
             PowerUp::ExtraBall => &self.extra_ball_power_up,
             PowerUp::PaddleExpand => &self.paddle_expand_power_up,
             PowerUp::RainbowMode => &self.rainbow_mode_power_up,
@@ -165,6 +168,8 @@ impl GameTextures {
 
 #[derive(Clone)]
 pub struct GameTimers {
+    // Level clock advances only during live play.
+    pub now: f64,
     pub next_speed_increase_time: f64,
     pub rainbow_mode_end_time: f64,
     pub beer_fountain_end_time: f64,
@@ -179,7 +184,8 @@ pub struct GameTimers {
 impl GameTimers {
     fn new() -> Self {
         GameTimers {
-            next_speed_increase_time: get_time() + 10.0,
+            now: 0.,
+            next_speed_increase_time: 10.0,
             rainbow_mode_end_time: 0.0,
             beer_fountain_end_time: 0.0,
             grill_end_time: 0.0,
@@ -251,6 +257,14 @@ impl Game {
                 .advance(macroquad::time::get_frame_time());
         }
         match self.state {
+            GameState::Pirates(mut challenge) => {
+                let input = draw::pirates::input(press);
+                if challenge.advance(get_frame_time(), input, &mut self.entities) {
+                    self.resolve_round(false);
+                } else {
+                    self.state = GameState::Pirates(challenge);
+                }
+            }
             GameState::Menu => self.update_main_menu(press),
             GameState::ItemOverview => self.update_item_overview(press),
             GameState::Settings => self.update_settings(press),
@@ -267,7 +281,7 @@ impl Game {
             }
             GameState::Pause => {
                 if is_key_pressed(KeyCode::P) || press.is_some() {
-                    self.timers.next_speed_increase_time = get_time() + 10.;
+                    self.timers.next_speed_increase_time = self.timers.now + 10.;
                     self.state = GameState::Playing;
                 }
             }
@@ -414,6 +428,7 @@ impl Game {
 
     pub fn draw(&self) {
         match self.state {
+            GameState::Pirates(challenge) => draw::pirates::draw(self, challenge),
             GameState::Menu => {
                 draw_menu(self.ui.main_menu.selected_option(), &self.textures);
             }
@@ -459,6 +474,7 @@ impl Game {
     }
 
     pub fn update_playing(&mut self) {
+        self.timers.now += f64::from(get_frame_time());
         if let Some(effect) = &mut self.timers.kenner
             && effect.advance(macroquad::time::get_frame_time())
         {
@@ -466,14 +482,24 @@ impl Game {
         }
         self.handle_input();
         self.update_entities();
-        self.handle_collision();
+        let pirates = self.handle_collision();
+        self.resolve_round(pirates);
+    }
+
+    fn resolve_round(&mut self, pirates: bool) {
         self.state = self.entities.round_state();
+        if pirates && matches!(self.state, GameState::Playing) {
+            self.dragging = false;
+            self.state = GameState::Pirates(crate::pirates::Challenge::new(
+                macroquad::rand::gen_range(0, 2),
+            ));
+        }
         if matches!(self.state, GameState::LevelCleared | GameState::GameWon) {
             self.entities.effects.celebrate();
         }
     }
 
-    pub fn handle_collision(&mut self) {
+    fn handle_collision(&mut self) -> bool {
         handle_site_collision(self);
         handle_top_collision(self);
         handle_paddle_collision(self);
@@ -484,10 +510,11 @@ impl Game {
             macroquad::time::get_frame_time(),
             self.timers.beer_fountain_end_time > 0.,
         );
-        handle_power_up_collision(self);
+        let pirates = handle_power_up_collision(self);
         if self.timers.kenner.is_some() {
             release_sticky_balls(self);
         }
+        pirates
     }
 
     fn update_entities(&mut self) {
@@ -496,7 +523,7 @@ impl Game {
         update_grill(self);
         update_ball_effects(self);
         update_player_position(self);
-        self.entities.player.update_paddle_effects(get_time());
+        self.entities.player.update_paddle_effects(self.timers.now);
         update_falling_power_ups_position(self);
         self.entities
             .player
@@ -532,7 +559,7 @@ impl Game {
     }
 
     fn handle_input(&mut self) {
-        let beer_fountain_active = self.timers.beer_fountain_end_time > get_time();
+        let beer_fountain_active = self.timers.beer_fountain_end_time > self.timers.now;
         if self.timers.kenner.is_some() {
             self.dragging &= is_mouse_button_down(MouseButton::Left);
             crate::kenner::steer(
@@ -581,12 +608,42 @@ impl Game {
         set_game_camera();
         draw::background::shade();
         draw_game(self);
+        draw::hud(
+            self.entities.level + 1,
+            self.entities
+                .blocks
+                .iter()
+                .flatten()
+                .filter(|b| b.hits_left > 0)
+                .count(),
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kraken_can_finish_a_level_or_win_the_game() {
+        use crate::pirates::{Challenge, Input};
+        for level in 0..LEVEL_COUNT {
+            let mut entities = GameEntities::new(level, 0, &[]);
+            for block in entities.blocks.iter_mut().flatten() {
+                block.hits_left = 0;
+            }
+            entities.blocks[2][4].hits_left = 3;
+            let mut challenge = Challenge::new(0);
+            challenge.advance(0., Input::Confirm, &mut entities);
+            challenge.advance(1.5, Input::None, &mut entities);
+            assert!(challenge.advance(1.5, Input::None, &mut entities));
+            if level + 1 == LEVEL_COUNT {
+                assert!(matches!(entities.round_state(), GameState::GameWon));
+            } else {
+                assert!(matches!(entities.round_state(), GameState::LevelCleared));
+            }
+        }
+    }
 
     #[test]
     fn only_the_last_board_ends_the_game() {

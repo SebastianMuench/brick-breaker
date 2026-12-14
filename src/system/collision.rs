@@ -106,6 +106,19 @@ pub fn update_lava_lamp(entities: &mut GameEntities, dt: f32, fountain: bool) {
     });
 }
 
+pub fn kraken_hit(entities: &mut GameEntities, row: usize, column: usize) {
+    let block = &mut entities.blocks[row][column];
+    if block.hits_left > 0 {
+        hit_block(
+            block,
+            calculate_block_rect(column, row),
+            true,
+            &mut entities.effects,
+            &mut entities.falling_power_ups,
+        );
+    }
+}
+
 fn hit_block(
     block: &mut Block,
     rect: BlockCoordinates,
@@ -189,6 +202,14 @@ fn spawn_falling_power_up(
             y: center_y - 12.,
             width: 54.,
             height: 24.,
+            power_up,
+            velocity_y,
+        },
+        PowerUp::VerraeterAnBord => FallingPowerUp {
+            x: center_x - 17.,
+            y: center_y - 24.,
+            width: 34.,
+            height: 48.,
             power_up,
             velocity_y,
         },

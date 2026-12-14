@@ -9,7 +9,7 @@ use crate::{
     game::Game,
 };
 
-pub fn handle_power_up_collision(game: &mut Game) {
+pub fn handle_power_up_collision(game: &mut Game) -> bool {
     let fire_ball_effect_frame_count = game.textures.fire_ball_effects.len();
     let paddle_hitbox = game
         .entities
@@ -32,9 +32,11 @@ pub fn handle_power_up_collision(game: &mut Game) {
 
     game.entities.falling_power_ups = remaining_power_ups;
 
+    let pirates = collected_power_ups.contains(&PowerUp::VerraeterAnBord);
     for power_up in collected_power_ups {
         apply_collected_power_up(game, power_up, fire_ball_effect_frame_count);
     }
+    pirates
 }
 
 fn power_up_collides_with_paddle(power_up: &FallingPowerUp, paddle_hitbox: EntityRect) -> bool {
@@ -50,20 +52,21 @@ fn apply_collected_power_up(
     fire_ball_effect_frame_count: usize,
 ) {
     match power_up {
+        PowerUp::VerraeterAnBord => {} // Enter once after resolving all collisions.
         PowerUp::ExtraBall => game.entities.balls.push(Ball::new()),
         PowerUp::PaddleExpand => {
             game.entities
                 .player
                 .paddle_effects
                 .push(PaddleEffect::Expanded {
-                    expires_at: get_time() + 30.0,
+                    expires_at: game.timers.now + 30.0,
                 });
         }
         PowerUp::RainbowMode => {
-            game.timers.rainbow_mode_end_time = get_time() + 30.0;
+            game.timers.rainbow_mode_end_time = game.timers.now + 30.0;
         }
         PowerUp::FireBall => {
-            let now = get_time();
+            let now = game.timers.now;
 
             for ball in game.entities.balls.iter_mut() {
                 ball.ball_effect = BallEffect::Fire {
@@ -73,7 +76,7 @@ fn apply_collected_power_up(
             }
         }
         PowerUp::BeerFountain => {
-            let now = get_time();
+            let now = game.timers.now;
             game.timers.beer_fountain_end_time = now + BEER_FOUNTAIN_DURATION_SECONDS;
         }
         PowerUp::StickyPaddle => {
@@ -81,7 +84,7 @@ fn apply_collected_power_up(
                 .player
                 .paddle_effects
                 .push(PaddleEffect::Sticky {
-                    expires_at: get_time() + 30.0,
+                    expires_at: game.timers.now + 30.0,
                 });
         }
         PowerUp::LavaLamp => game.entities.lava_lamp.collect(
@@ -95,7 +98,7 @@ fn apply_collected_power_up(
         PowerUp::PartyBox => game.timers.partybox = Some(Default::default()),
         PowerUp::Cowbell => game.timers.toast = Some(Default::default()),
         PowerUp::Grill => {
-            game.timers.grill_end_time = get_time() + GRILL_DURATION_SECONDS;
+            game.timers.grill_end_time = game.timers.now + GRILL_DURATION_SECONDS;
             game.entities
                 .recalculate_power_ups(10, &game.settings.enabled_items);
         }
@@ -103,13 +106,13 @@ fn apply_collected_power_up(
 }
 
 pub fn update_rainbow_mode(game: &mut Game) {
-    if get_time() > game.timers.rainbow_mode_end_time {
+    if game.timers.now > game.timers.rainbow_mode_end_time {
         game.timers.rainbow_mode_end_time = 0.0;
     }
 }
 
 pub fn update_beer_fountain(game: &mut Game) {
-    let now = get_time();
+    let now = game.timers.now;
 
     if now > game.timers.beer_fountain_end_time {
         game.timers.beer_fountain_end_time = 0.0;
@@ -117,7 +120,7 @@ pub fn update_beer_fountain(game: &mut Game) {
 }
 
 pub fn update_grill(game: &mut Game) {
-    if game.timers.grill_end_time > 0.0 && get_time() > game.timers.grill_end_time {
+    if game.timers.grill_end_time > 0.0 && game.timers.now > game.timers.grill_end_time {
         game.timers.grill_end_time = 0.0;
         game.entities.recalculate_power_ups(
             game.settings.item_frequency.drop_chance(),
@@ -134,7 +137,7 @@ pub fn update_ball_effects(game: &mut Game) {
                 expires_at,
                 animation,
             } => {
-                if get_time() > *expires_at {
+                if game.timers.now > *expires_at {
                     ball.ball_effect = BallEffect::Normal;
                 } else {
                     animation.update(get_frame_time());

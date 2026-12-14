@@ -10,6 +10,7 @@ mod lava_lamp;
 mod levels;
 mod menu;
 mod partybox;
+mod pirates;
 mod pool;
 mod settings;
 mod state;
@@ -28,6 +29,8 @@ const SPEED_MULTIPLYER: f32 = 1.1;
 
 #[macroquad::main("Seppong")]
 async fn main() {
+    // Avoid replaying the same item drops and hidden roles on every launch.
+    macroquad::rand::srand((macroquad::miniquad::date::now() * 1_000_000.) as u64);
     let mut game = Game::new(GameTextures::load().await);
 
     loop {

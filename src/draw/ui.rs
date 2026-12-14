@@ -16,8 +16,19 @@ pub fn draw_pause_button() {
     }
 }
 
+// Include five units of padding on each side.
+pub(super) const HUD_WIDTH: i32 = 142;
+pub(super) const HUD_HEIGHT: i32 = 30;
+
 pub fn hud(level: usize, remaining: usize) {
-    let y = crate::WORLD_H / 2. + 5.;
+    let screen = vec2(screen_width(), screen_height());
+    let extent = screen * (crate::WORLD_H / screen.x.min(screen.y));
+    set_camera(&Camera2D {
+        target: extent / 2.,
+        zoom: vec2(2. / extent.x, 2. / extent.y),
+        ..Default::default()
+    });
+    let y = 5.;
     draw_rectangle(5., y, 132., 20., INK);
     draw_rectangle(6., y + 1., 60., 18., ARCADE_GOLD);
     label(

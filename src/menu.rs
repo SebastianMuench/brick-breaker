@@ -41,7 +41,7 @@ pub struct ItemInfo {
     pub description: &'static str,
 }
 
-pub const POWER_UP_CATALOG: [ItemInfo; 13] = [
+pub const POWER_UP_CATALOG: [ItemInfo; 14] = [
     ItemInfo {
         power_up: PowerUp::ExtraBall,
         name: "Extra Ball",
@@ -106,6 +106,11 @@ pub const POWER_UP_CATALOG: [ItemInfo; 13] = [
         power_up: PowerUp::LavaLamp,
         name: "Lava Lamp",
         description: "Glowing lava blobs rise from your paddle and damage bricks.",
+    },
+    ItemInfo {
+        power_up: PowerUp::VerraeterAnBord,
+        name: "Verräter an Bord!",
+        description: "Pick the mutineer to unleash the Kraken on a row of bricks.",
     },
 ];
 
@@ -253,15 +258,16 @@ mod tests {
     }
 
     #[test]
-    fn down_from_any_fourth_row_card_reaches_the_lamp() {
+    fn last_row_has_lamp_and_pirates() {
         for selected_index in 9..12 {
             let mut gallery = GalleryState { selected_index };
             gallery.move_down();
+            assert_eq!(gallery.selected_index(), (selected_index + 3).min(13));
             gallery.move_right();
             gallery.move_down();
+            assert!(gallery.selected_item().power_up == PowerUp::VerraeterAnBord);
+            gallery.move_left();
             assert!(gallery.selected_item().power_up == PowerUp::LavaLamp);
-            gallery.move_up();
-            assert_eq!(gallery.selected_index(), 9);
         }
     }
 }

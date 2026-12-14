@@ -52,6 +52,16 @@ close or reload the game. Only enabled items drop, including during Grill.
 Turning every item off stops drops. Leaving one on gives it every drop
 at the usual item frequency.
 
+## Verräter an Bord!
+
+Catch the game box to pause the round and reveal two pirates. One is secretly
+the Meuterer. Tap a portrait or select with Left/Right and confirm with Enter
+or Space. It's a 50/50 guess with no time limit or penalty for a wrong pick.
+
+Find the mutineer and the Kraken smashes the fullest row, including reinforced
+bricks. Ties go to the topmost row. Loot starts falling when play resumes.
+Switch the box off in Item Overview to skip these encounters.
+
 ## KENNER!
 
 The cup takes over the paddle for six seconds, releases sticky balls and
