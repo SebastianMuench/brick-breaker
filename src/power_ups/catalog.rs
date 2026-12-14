@@ -134,6 +134,14 @@ catalog! {
         centered: true,
         weight: 1,
     },
+    ElDorado {
+        name: "El Dorado",
+        description: "Reach the golden temple and choose an expedition hero.",
+        icon: Icon::Pixel("assets/el-dorado.png"),
+        size: (40., 50.),
+        centered: true,
+        weight: 1,
+    },
     VerraeterAnBord {
         name: "Verräter an Bord!",
         description: "Pick the mutineer to unleash the Kraken on a row of bricks.",

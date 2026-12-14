@@ -49,14 +49,16 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
                 }
                 let rect = calculate_block_rect(i, j);
                 if block_collides(ball.x, ball.y, ball.radius, &rect) {
+                    let pierce = entities.heroes.spend_pierce() || fire;
                     hit_block(
                         block,
                         rect,
-                        fire,
+                        pierce,
                         &mut entities.effects,
                         &mut entities.falling_power_ups,
+                        &mut entities.heroes,
                     );
-                    if !fire {
+                    if !pierce {
                         bounce_off_block(ball, rect);
                         break 'rows;
                     }
@@ -74,6 +76,7 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
                 fire,
                 &mut entities.effects,
                 &mut entities.falling_power_ups,
+                &mut entities.heroes,
             );
         }
     }
@@ -96,6 +99,7 @@ pub fn update_lava_lamp(entities: &mut GameEntities, dt: f32, fountain: bool) {
                         false,
                         &mut entities.effects,
                         &mut entities.falling_power_ups,
+                        &mut entities.heroes,
                     );
                     entities.effects.lava_splash(pos);
                     return true;
@@ -106,7 +110,7 @@ pub fn update_lava_lamp(entities: &mut GameEntities, dt: f32, fountain: bool) {
     });
 }
 
-pub fn kraken_hit(entities: &mut GameEntities, row: usize, column: usize) {
+pub fn destroy_block(entities: &mut GameEntities, row: usize, column: usize) {
     let block = &mut entities.blocks[row][column];
     if block.hits_left > 0 {
         hit_block(
@@ -115,6 +119,7 @@ pub fn kraken_hit(entities: &mut GameEntities, row: usize, column: usize) {
             true,
             &mut entities.effects,
             &mut entities.falling_power_ups,
+            &mut entities.heroes,
         );
     }
 }
@@ -125,11 +130,12 @@ fn hit_block(
     fire: bool,
     effects: &mut Effects,
     drops: &mut Vec<FallingPowerUp>,
+    heroes: &mut crate::power_ups::heroes::HeroEffects,
 ) {
     effects.hit(rect, block.hits_left, fire);
     block.hits_left = if fire { 0 } else { block.hits_left - 1 };
     if block.hits_left == 0 {
-        spawn_falling_power_up(drops, rect, block.power_up.take());
+        spawn_falling_power_up(drops, rect, heroes.drop_for(block.power_up.take()));
     }
 }
 

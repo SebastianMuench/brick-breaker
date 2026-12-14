@@ -3,8 +3,8 @@ use macroquad::prelude::*;
 use crate::{
     WORLD_H,
     entities::{
-        self, BEER_FOUNTAIN_DURATION_SECONDS, Ball, BallEffect, FallingPowerUp,
-        GRILL_DURATION_SECONDS, PaddleEffect, PowerUp, Rect as EntityRect,
+        BEER_FOUNTAIN_DURATION_SECONDS, Ball, BallEffect, FallingPowerUp, GRILL_DURATION_SECONDS,
+        PaddleEffect, PowerUp, Rect as EntityRect,
     },
     game::GameEntities,
     minigames::Minigame,
@@ -119,12 +119,12 @@ impl ActiveEffects {
                 self.rainbow_mode_end_time = now + 30.0;
             }
             PowerUp::FireBall => {
-                for ball in entities.balls.iter_mut() {
-                    ball.ball_effect = BallEffect::Fire {
-                        expires_at: now + 5.0,
-                        animation: entities::Animation::new(fire_ball_effect_frame_count, 0.1),
-                    };
-                }
+                super::heroes::ignite(&mut entities.balls, now + 5., fire_ball_effect_frame_count)
+            }
+            PowerUp::ElDorado => {
+                return Some(Minigame::Expedition(
+                    crate::minigames::expedition::Challenge::new(),
+                ));
             }
             PowerUp::BeerFountain => {
                 self.beer_fountain_end_time = now + BEER_FOUNTAIN_DURATION_SECONDS;
@@ -208,45 +208,50 @@ mod tests {
 
     #[test]
     fn simultaneous_boxes_allow_other_items_to_apply_in_order() {
-        let mut entities = GameEntities::new(0, 0, &[]);
-        let mut active = ActiveEffects::default();
-        let hitbox = entities.player.hitbox();
-        for power_up in [
-            PowerUp::VerraeterAnBord,
-            PowerUp::ExtraBall,
-            PowerUp::FireBall,
-            PowerUp::VerraeterAnBord,
-        ] {
-            let (width, height) = power_up.info().size;
-            entities.falling_power_ups.push(FallingPowerUp {
-                x: hitbox.x,
-                y: hitbox.y,
-                width,
-                height,
-                power_up,
-                velocity_y: 1.,
-            });
+        for expedition_first in [true, false] {
+            let (first, last) = if expedition_first {
+                (PowerUp::ElDorado, PowerUp::VerraeterAnBord)
+            } else {
+                (PowerUp::VerraeterAnBord, PowerUp::ElDorado)
+            };
+            let mut entities = GameEntities::new(0, 0, &[]);
+            let mut active = ActiveEffects::default();
+            let hitbox = entities.player.hitbox();
+            for power_up in [first, PowerUp::ExtraBall, PowerUp::FireBall, last] {
+                let (width, height) = power_up.info().size;
+                entities.falling_power_ups.push(FallingPowerUp {
+                    x: hitbox.x,
+                    y: hitbox.y,
+                    width,
+                    height,
+                    power_up,
+                    velocity_y: 1.,
+                });
+            }
+            let settings = GameSettings::default();
+            assert!(matches!(
+                (
+                    expedition_first,
+                    active.collect(&mut entities, &settings, 2., 5)
+                ),
+                (false, Some(Minigame::Pirates(_))) | (true, Some(Minigame::Expedition(_)))
+            ));
+            assert_eq!(entities.balls.len(), 2);
+            assert!(
+                entities
+                    .balls
+                    .iter()
+                    .all(|b| matches!(b.ball_effect, BallEffect::Fire { expires_at: 7., .. }))
+            );
+            assert!(active.collect(&mut entities, &settings, 2., 5).is_none());
+            active.before_movement(&mut entities, &settings, 7.1, 0.1);
+            assert!(
+                entities
+                    .balls
+                    .iter()
+                    .all(|b| matches!(b.ball_effect, BallEffect::Normal))
+            );
         }
-        let settings = GameSettings::default();
-        assert!(matches!(
-            active.collect(&mut entities, &settings, 2., 5),
-            Some(Minigame::Pirates(_))
-        ));
-        assert_eq!(entities.balls.len(), 2);
-        assert!(
-            entities
-                .balls
-                .iter()
-                .all(|b| matches!(b.ball_effect, BallEffect::Fire { expires_at: 7., .. }))
-        );
-        assert!(active.collect(&mut entities, &settings, 2., 5).is_none());
-        active.before_movement(&mut entities, &settings, 7.1, 0.1);
-        assert!(
-            entities
-                .balls
-                .iter()
-                .all(|b| matches!(b.ball_effect, BallEffect::Normal))
-        );
     }
 
     #[test]

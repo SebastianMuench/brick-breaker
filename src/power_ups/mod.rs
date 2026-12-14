@@ -1,4 +1,5 @@
 mod catalog;
+pub mod heroes;
 pub mod kenner;
 pub mod lava_lamp;
 mod manager;

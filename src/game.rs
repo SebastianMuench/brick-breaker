@@ -26,6 +26,7 @@ use macroquad::{
 
 #[derive(Clone)]
 pub struct GameEntities {
+    pub heroes: crate::power_ups::heroes::HeroEffects,
     pub lava_lamp: crate::power_ups::lava_lamp::LavaLamp,
     pub effects: draw::particles::Effects,
     pub player: Paddle,
@@ -38,6 +39,7 @@ pub struct GameEntities {
 impl GameEntities {
     pub fn new(level: usize, drop_chance: u32, items: &[PowerUp]) -> Self {
         GameEntities {
+            heroes: crate::power_ups::heroes::HeroEffects::new(items),
             lava_lamp: Default::default(),
             effects: Default::default(),
             player: Paddle::new(),
@@ -69,6 +71,7 @@ impl GameEntities {
 
 #[derive(Clone)]
 pub struct GameTextures {
+    pub portraits: Texture2D,
     pub pirates: draw::pirates::Art,
     pub rooms: draw::background::Rooms,
     pub paddle: Texture2D,
@@ -84,10 +87,13 @@ pub struct GameTextures {
 
 impl GameTextures {
     pub async fn load() -> Self {
+        let portraits = load_texture("assets/expedition-heroes.png").await.unwrap();
+        portraits.set_filter(macroquad::texture::FilterMode::Nearest);
         let pirates = draw::pirates::Art::load().await;
         let kenner_puppet = load_texture("assets/kenner-puppet.png").await.unwrap();
         kenner_puppet.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
+            portraits,
             pickups: PickupTextures::load(&pirates.box_art).await,
             pirates,
             rooms: draw::background::Rooms::load().await,
@@ -194,7 +200,7 @@ impl Game {
         }
         match self.state {
             GameState::Minigame(mut session) => {
-                if session.advance(&mut self.entities, press, get_frame_time()) {
+                if session.advance(self, press, get_frame_time()) {
                     self.resolve_round(None);
                 } else {
                     self.state = GameState::Minigame(session);
@@ -391,7 +397,7 @@ impl Game {
             }
             GameState::Playing => {
                 self.draw_playing();
-                if self.pointer_controls || self.active.kenner.is_some() {
+                if self.pointer_controls || self.automatic() {
                     set_default_camera();
                     draw::draw_pause_button();
                 }
@@ -422,6 +428,10 @@ impl Game {
 
     pub fn update_playing(&mut self) {
         self.timers.now += f64::from(get_frame_time());
+        self.entities.advance_heroes(
+            get_frame_time(),
+            self.active.beer_fountain_end_time > self.timers.now,
+        );
         self.active.before_input(get_frame_time());
         self.handle_input();
         self.update_entities();
@@ -459,7 +469,7 @@ impl Game {
             self.timers.now,
             self.textures.fire_ball_effects.len(),
         );
-        if self.active.kenner.is_some() {
+        if self.automatic() {
             release_sticky_balls(self);
         }
         session
@@ -485,9 +495,12 @@ impl Game {
         increase_speed(self, SPEED_MULTIPLYER);
     }
 
+    pub fn automatic(&self) -> bool {
+        self.active.kenner.is_some() || self.entities.heroes.auto > 0.
+    }
     fn handle_input(&mut self) {
         let beer_fountain_active = self.active.beer_fountain_end_time > self.timers.now;
-        if self.active.kenner.is_some() {
+        if self.automatic() {
             self.dragging &= is_mouse_button_down(MouseButton::Left);
             crate::power_ups::kenner::steer(
                 &mut self.entities.player,
@@ -543,6 +556,7 @@ impl Game {
                 .flatten()
                 .filter(|b| b.hits_left > 0)
                 .count(),
+            &self.entities.heroes,
         );
     }
 }
@@ -550,6 +564,29 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn immediate_heroes_finish_short_boards() {
+        use crate::power_ups::heroes::Hero;
+        for hero in [Hero::Nathan, Hero::Mary] {
+            for level in [0, LEVEL_COUNT - 1] {
+                let mut e = GameEntities::new(level, 0, &[]);
+                for b in e.blocks.iter_mut().flatten() {
+                    b.hits_left = 0;
+                }
+                e.blocks[1][2].hits_left = 3;
+                hero.apply(&mut e, 0., 5);
+                if hero == Hero::Nathan {
+                    e.wish(12);
+                }
+                assert_eq!(e.heroes.wishes, 0);
+                assert!(matches!(
+                    (level, e.round_state()),
+                    (0, GameState::LevelCleared) | (_, GameState::GameWon)
+                ));
+            }
+        }
+    }
 
     #[test]
     fn kraken_can_finish_a_level_or_win_the_game() {

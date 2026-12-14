@@ -1,5 +1,6 @@
 mod arcade;
 pub mod background;
+pub mod expedition;
 mod main_menu;
 pub mod particles;
 pub use main_menu::{draw_menu, menu_at};

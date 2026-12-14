@@ -1,0 +1,348 @@
+use crate::{
+    game::Game,
+    power_ups::heroes::{Hero, targets},
+};
+use macroquad::rand;
+
+pub const TEMPLE: usize = 1;
+const START: usize = 17;
+
+// Horizontal coordinates in half-hex widths, followed by row.
+pub const CELLS: [(i8, i8); 19] = [
+    (-2, 0),
+    (0, 0),
+    (2, 0),
+    (-3, 1),
+    (-1, 1),
+    (1, 1),
+    (3, 1),
+    (-4, 2),
+    (-2, 2),
+    (0, 2),
+    (2, 2),
+    (4, 2),
+    (-3, 3),
+    (-1, 3),
+    (1, 3),
+    (3, 3),
+    (-2, 4),
+    (0, 4),
+    (2, 4),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Terrain {
+    Jungle,
+    River,
+    Village,
+}
+use Terrain::*;
+pub type Card = (Terrain, u8);
+const J: Card = (Jungle, 1);
+const R: Card = (River, 1);
+const V: Card = (Village, 1);
+const JJ: Card = (Jungle, 2);
+const RR: Card = (River, 2);
+const VV: Card = (Village, 2);
+
+struct Puzzle {
+    tiles: [Card; 19],
+    hand: [Card; 4],
+}
+#[rustfmt::skip]
+const PUZZLES:&[Puzzle]=&[
+ Puzzle{tiles:[
+       RR,V,JJ,
+     V,RR,JJ,R,
+   R,J,VV,R,V,
+     VV,J,V,JJ,
+       R,J,RR
+ ],hand:[JJ,RR,V,J]},
+ Puzzle{tiles:[
+       JJ,J,VV,
+     V,VV,V,J,
+   JJ,V,JJ,V,RR,
+     R,J,RR,V,
+       VV,J,R
+ ],hand:[V,RR,JJ,J]},
+ Puzzle{tiles:[
+       RR,RR,J,
+     V,JJ,J,VV,
+   VV,R,V,J,RR,
+     J,V,J,V,
+       RR,J,VV
+ ],hand:[R,JJ,VV,RR]},
+ Puzzle{tiles:[
+       V,JJ,R,
+     JJ,V,RR,V,
+   V,R,VV,J,JJ,
+     JJ,R,V,RR,
+       V,J,JJ
+ ],hand:[JJ,R,V,RR]},
+];
+
+#[derive(Clone, Copy)]
+pub struct Trek {
+    puzzle: usize,
+    pub pos: usize,
+    pub hand: [Card; 4],
+    active: Option<usize>,
+}
+impl Trek {
+    fn new(puzzle: usize) -> Self {
+        Self {
+            puzzle,
+            pos: START,
+            hand: PUZZLES[puzzle].hand,
+            active: None,
+        }
+    }
+    pub fn tile(self, i: usize) -> Card {
+        PUZZLES[self.puzzle].tiles[i]
+    }
+    pub fn legal(self, card: usize, to: usize) -> bool {
+        let (x, y) = CELLS[self.pos];
+        let (u, v) = CELLS[to];
+        let (kind, cost) = self.tile(to);
+        let (tool, strength) = self.hand[card];
+        matches!(((x - u).abs(), (y - v).abs()), (2, 0) | (1, 1))
+            && kind == tool
+            && strength >= cost
+    }
+    fn step(&mut self, card: usize, to: usize) {
+        if !self.legal(card, to) {
+            return;
+        }
+        if let Some(old) = self.active.replace(card)
+            && old != card
+        {
+            self.hand[old].1 = 0;
+        }
+        self.hand[card].1 -= self.tile(to).1;
+        self.pos = to;
+    }
+    fn playable(self) -> Option<usize> {
+        (0..4).find(|&c| (0..19).any(|i| self.legal(c, i)))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Phase {
+    Travel,
+    Lost,
+    Reveal,
+    Chosen,
+    Target,
+}
+#[derive(Clone, Copy)]
+pub struct Challenge {
+    pub trek: Trek,
+    pub phase: Phase,
+    pub age: f32,
+    pub focus: usize,
+    pub destination: Option<usize>,
+    pub offer: [Hero; 3],
+}
+#[derive(Clone, Copy)]
+pub enum Input {
+    None,
+    Horizontal(i32),
+    Vertical(i32),
+    Pick(usize),
+    Move(usize),
+    Confirm,
+}
+
+fn cycle(
+    options: impl Iterator<Item = usize>,
+    current: Option<usize>,
+    delta: i32,
+) -> Option<usize> {
+    let list: Vec<_> = options.collect();
+    if list.is_empty() {
+        return None;
+    }
+    let i = list
+        .iter()
+        .position(|&x| Some(x) == current)
+        .map_or(0, |i| {
+            (i as i32 + delta).rem_euclid(list.len() as i32) as usize
+        });
+    Some(list[i])
+}
+
+impl Challenge {
+    pub fn new() -> Self {
+        let trek = Trek::new(rand::gen_range(0, PUZZLES.len()));
+        Self {
+            trek,
+            phase: Phase::Travel,
+            age: 0.,
+            focus: trek.playable().unwrap(),
+            destination: None,
+            offer: [Hero::Lara; 3],
+        }
+    }
+    fn enter(&mut self, phase: Phase) {
+        self.phase = phase;
+        self.age = 0.;
+    }
+    pub fn selected_tile(&self) -> Option<usize> {
+        self.destination
+            .or_else(|| (0..19).find(|&i| self.trek.legal(self.focus, i)))
+    }
+    fn travel(&mut self, input: Input, items: &[crate::entities::PowerUp]) {
+        let mut focus = self.focus;
+        let to = match input {
+            Input::Horizontal(d) => {
+                focus = cycle((0..4).filter(|&i| self.trek.hand[i].1 > 0), Some(focus), d).unwrap();
+                None
+            }
+            Input::Pick(i) => {
+                if self.trek.hand[i].1 > 0 {
+                    focus = i;
+                }
+                None
+            }
+            Input::Vertical(d) => {
+                self.destination = cycle(
+                    (0..19).filter(|&i| self.trek.legal(focus, i)),
+                    self.selected_tile(),
+                    d,
+                );
+                return;
+            }
+            Input::Move(i) => Some(i),
+            Input::Confirm => self.selected_tile(),
+            Input::None => return,
+        };
+        self.focus = focus;
+        self.destination = None;
+        if let Some(i) = to
+            && self.trek.legal(focus, i)
+        {
+            self.trek.step(focus, i);
+            if i == TEMPLE {
+                self.offer = Hero::offer(items);
+                self.focus = 0;
+                self.enter(Phase::Reveal);
+            } else if let Some(next) = self.trek.playable() {
+                if !(0..19).any(|i| self.trek.legal(focus, i)) {
+                    self.focus = next;
+                }
+            } else {
+                self.enter(Phase::Lost);
+            }
+        }
+    }
+
+    pub fn advance(&mut self, game: &mut Game, input: Input, dt: f32) -> bool {
+        self.age += dt;
+        match self.phase {
+            Phase::Travel => self.travel(input, &game.settings.enabled_items),
+            Phase::Lost => return self.age >= 1.2,
+            Phase::Reveal if self.age >= 0.65 => match input {
+                Input::Horizontal(d) => self.focus = (self.focus as i32 + d).rem_euclid(3) as usize,
+                Input::Pick(_) | Input::Confirm => {
+                    if let Input::Pick(i) = input {
+                        self.focus = i;
+                    }
+                    self.enter(Phase::Chosen);
+                }
+                _ => {}
+            },
+            Phase::Chosen if self.age >= 0.85 => {
+                let hero = self.offer[self.focus];
+                let e = &mut game.entities;
+                hero.apply(e, game.timers.now, game.textures.fire_ball_effects.len());
+                if hero != Hero::Nathan {
+                    return true;
+                }
+                self.focus = targets(e).next().unwrap();
+                self.enter(Phase::Target);
+            }
+            Phase::Target => {
+                let e = &mut game.entities;
+                match input {
+                    Input::Horizontal(d) => {
+                        self.focus = cycle(targets(e), Some(self.focus), d).unwrap()
+                    }
+                    Input::Vertical(d) => {
+                        let w = crate::BLOCKS_W;
+                        let mut order: Vec<_> = targets(e).collect();
+                        order.sort_by_key(|i| (i % w, i / w));
+                        self.focus = cycle(order.into_iter(), Some(self.focus), d).unwrap();
+                    }
+                    Input::Pick(_) | Input::Confirm => {
+                        e.wish(if let Input::Pick(i) = input {
+                            i
+                        } else {
+                            self.focus
+                        });
+                        if e.heroes.wishes == 0 {
+                            return true;
+                        }
+                        self.focus = targets(e)
+                            .find(|&i| i >= self.focus)
+                            .or_else(|| targets(e).next())
+                            .unwrap();
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn solves(t: Trek) -> bool {
+        if t.pos == TEMPLE {
+            return true;
+        }
+        (0..4).any(|c| {
+            (0..19).any(|i| {
+                if !t.legal(c, i) {
+                    return false;
+                }
+                let mut next = t;
+                next.step(c, i);
+                solves(next)
+            })
+        })
+    }
+    #[test]
+    fn every_island_has_a_route() {
+        for i in 0..PUZZLES.len() {
+            assert!(solves(Trek::new(i)), "island {i}");
+        }
+    }
+    #[test]
+    fn dead_end_closes_the_expedition_without_a_reveal() {
+        let mut c = Challenge::new();
+        c.trek = Trek::new(0);
+        for (card, tile) in [(1, 16), (3, 17), (2, 14), (0, 17), (0, 13)] {
+            c.travel(Input::Pick(card), &[]);
+            c.travel(Input::Move(tile), &[]);
+            assert_eq!(c.trek.pos, tile);
+        }
+        assert!(c.phase == Phase::Lost);
+    }
+    #[test]
+    fn match_adjacent_cost_and_discard_unused_strength() {
+        let mut t = Trek::new(0);
+        assert!(!t.legal(0, 8));
+        assert!(!t.legal(1, 13));
+        t.step(0, 13);
+        assert_eq!(t.hand[0], J);
+        assert!(t.legal(0, 8));
+        t.hand = [J, R, V, V];
+        assert!(!t.legal(2, 9) && !t.legal(3, 9));
+        t.step(2, 14);
+        assert_eq!(t.hand[0].1, 0);
+        assert!(!t.legal(0, 13));
+    }
+}

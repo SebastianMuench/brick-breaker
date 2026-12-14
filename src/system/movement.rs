@@ -22,7 +22,7 @@ fn scale_ball_speed(ball: &mut Ball, speed_multiplier: f32) {
 }
 
 pub fn check_ball_out_of_bounds(game: &mut Game) {
-    if game.active.kenner.is_some() {
+    if game.automatic() {
         crate::power_ups::kenner::bounce_at_bottom(&mut game.entities.balls);
         return;
     }

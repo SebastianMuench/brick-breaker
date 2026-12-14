@@ -71,6 +71,21 @@ at the usual item frequency.
    The first minigame collected in a frame takes priority. Normal pickups
    still apply in collection order.
 
+## El Dorado
+
+Catch the golden mask to freeze play. Reach the temple at the top of the
+island with four cards. Match machetes to jungle, paddles to rivers and coins
+to villages. Each step costs the number on the neighboring tile. A strength
+two card can pay for two consecutive one-cost steps or one two-cost step.
+Playing another card discards any leftover strength. Two weaker cards
+cannot pay for a single step. Running out of moves ends the trip safely.
+
+Tap a card and a highlighted tile, or use Left/Right for cards, Up/Down
+for destinations and Enter or Space to move. At the temple, tap one of
+three heroes or choose with Left/Right and confirm. For Nathan's Three
+Wishes, tap bricks or use the arrows and confirm each target. The level
+clock stays frozen until the last choice. Hero effects reset each level.
+
 ## Verräter an Bord!
 
 Catch the game box to pause the round and reveal two pirates. One is secretly

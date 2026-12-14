@@ -1,4 +1,4 @@
-use crate::{BLOCKS_W, WORLD_W, game::GameEntities, levels::Board, system::kraken_hit};
+use crate::{BLOCKS_W, WORLD_W, game::GameEntities, levels::Board, system::destroy_block};
 
 #[derive(Clone, Copy)]
 pub enum Phase {
@@ -80,7 +80,7 @@ impl Challenge {
                 // Even a long frame that skips the tip's arrival must clear the full row.
                 for column in 0..BLOCKS_W {
                     if self.elapsed * BLOCKS_W as f32 >= column as f32 + 0.5 {
-                        kraken_hit(entities, row, column);
+                        destroy_block(entities, row, column);
                     }
                 }
                 return self.elapsed >= 1.5;

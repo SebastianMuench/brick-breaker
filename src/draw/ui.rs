@@ -20,7 +20,7 @@ pub fn draw_pause_button() {
 pub(super) const HUD_WIDTH: i32 = 142;
 pub(super) const HUD_HEIGHT: i32 = 30;
 
-pub fn hud(level: usize, remaining: usize) {
+pub fn hud(level: usize, remaining: usize, h: &crate::power_ups::heroes::HeroEffects) {
     let screen = vec2(screen_width(), screen_height());
     let extent = screen * (crate::WORLD_H / screen.x.min(screen.y));
     set_camera(&Camera2D {
@@ -28,6 +28,25 @@ pub fn hud(level: usize, remaining: usize) {
         zoom: vec2(2. / extent.x, 2. / extent.y),
         ..Default::default()
     });
+    let mut x = 142.;
+    for (name, value, suffix) in [
+        ("PULL", h.magnet.ceil() as u8, "s"),
+        ("PIERCE", h.pierce, ""),
+        ("GOLD", h.gold, ""),
+        ("AUTO", h.auto.ceil() as u8, "s"),
+    ] {
+        if value > 0 {
+            draw_rectangle(x, 5., 72., 20., INK);
+            label(
+                &format!("{name} {value}{suffix}"),
+                x + 36.,
+                15.,
+                14,
+                ARCADE_GOLD,
+            );
+            x += 74.;
+        }
+    }
     let y = 5.;
     draw_rectangle(5., y, 132., 20., INK);
     draw_rectangle(6., y + 1., 60., 18., ARCADE_GOLD);
