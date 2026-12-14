@@ -20,11 +20,12 @@ fn portrait(i: usize) -> Rect {
     let s = (viewport().w / 416.).clamp(1., 1.16);
     Rect::new((-201. + i as f32 * 137.) * s, -115. * s, 128. * s, 246. * s)
 }
-fn brick(i: usize) -> Rect {
+fn brick(i: usize, g: &Game) -> Rect {
+    let width = 400. / g.entities.grid.columns() as f32;
     Rect::new(
-        -200. + (i % BLOCKS_W) as f32 * 40.,
+        -200. + (i % BLOCKS_W) as f32 * width,
         -155. + (i / BLOCKS_W) as f32 * 33.,
-        40.,
+        width,
         33.,
     )
 }
@@ -38,7 +39,7 @@ fn tap(c: &Challenge, g: &Game, p: Vec2) -> Input {
             (0..4).find(|&i| card(i).contains(p))
         }
         Phase::Reveal => (0..3).find(|&i| portrait(i).contains(p)),
-        Phase::Target => targets(&g.entities).find(|&i| brick(i).contains(p)),
+        Phase::Target => targets(&g.entities).find(|&i| brick(i, g).contains(p)),
         _ => None,
     };
     index.map_or(Input::None, Input::Pick)
@@ -390,7 +391,7 @@ pub fn draw(g: &Game, c: Challenge) {
                 PAPER,
             );
             for i in targets(&g.entities) {
-                let r = brick(i);
+                let r = brick(i, g);
                 let hp = g.entities.blocks[i / BLOCKS_W][i % BLOCKS_W].hits_left;
                 draw_rectangle(
                     r.x + 1.,

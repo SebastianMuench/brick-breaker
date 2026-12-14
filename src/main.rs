@@ -7,6 +7,7 @@ mod entities;
 mod game;
 mod levels;
 mod menu;
+
 mod minigames;
 mod power_ups;
 mod settings;
@@ -22,6 +23,20 @@ pub const WORLD_H: f32 = 500.0;
 pub const PADDLE_MOVE_DELTA: f32 = WORLD_W * 0.01;
 
 const SPEED_MULTIPLYER: f32 = 1.1;
+
+#[cfg(target_arch = "wasm32")]
+fn touch_layout() -> bool {
+    unsafe extern "C" {
+        fn seppong_touch_layout() -> i32;
+    }
+    // Both web hosts supply this no-argument Miniquad import.
+    unsafe { seppong_touch_layout() != 0 }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn touch_layout() -> bool {
+    cfg!(any(target_os = "android", target_os = "ios"))
+}
 
 #[macroquad::main("Seppong")]
 async fn main() {

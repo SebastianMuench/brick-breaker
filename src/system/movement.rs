@@ -72,7 +72,13 @@ pub fn update_ball_previous_position(game: &mut Game) {
 }
 
 pub fn update_player_position(game: &mut Game) {
-    game.entities.player.y = WORLD_H * 0.95;
+    if game.entities.grid.mobile() {
+        game.entities
+            .player
+            .fit_mobile_board(crate::draw::board_aspect());
+    } else {
+        game.entities.player.y = WORLD_H * 0.95;
+    }
 }
 
 #[cfg(test)]

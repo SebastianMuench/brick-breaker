@@ -1,6 +1,5 @@
 use super::arcade::*;
 use crate::{
-    BLOCKS_H, WORLD_H,
     game::Game,
     minigames::pirates::{Challenge, Input, Phase},
 };
@@ -123,11 +122,8 @@ pub fn draw(game: &Game, c: Challenge) {
     if let Phase::Kraken { row } = c.phase {
         game.draw_playing();
         super::set_game_camera();
-        tentacle(
-            c.reach(),
-            (row as f32 + 0.5) * WORLD_H / (2. * BLOCKS_H as f32),
-            c.elapsed,
-        );
+        let brick = game.entities.grid.block_rect(0, row);
+        tentacle(c.reach(), brick.y + brick.height * 0.5, c.elapsed);
         return;
     }
     let art = &game.textures.pirates;

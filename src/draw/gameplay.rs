@@ -27,8 +27,12 @@ pub fn draw_game(game: &Game) {
     for (j, row) in game.entities.blocks.iter().enumerate().take(BLOCKS_H) {
         for (i, block) in row.iter().enumerate().take(BLOCKS_W) {
             if block.hits_left > 0 {
-                let block_width = WORLD_W / BLOCKS_W as f32;
-                let block_height = WORLD_H / (2.0 * BLOCKS_H as f32);
+                let crate::entities::BlockCoordinates {
+                    x,
+                    y,
+                    width: block_width,
+                    height: block_height,
+                } = game.entities.grid.block_rect(i, j);
                 let grill_active = game.active.grill_end_time > 0.0;
                 let texture = if grill_active {
                     &game.textures.charcoal_block_sheet
@@ -52,8 +56,6 @@ pub fn draw_game(game: &Game) {
                     None
                 };
 
-                let x = i as f32 * block_width;
-                let y = j as f32 * block_height;
                 let tint = match block.hits_left {
                     _ if grill_active || game.active.rainbow_mode_end_time > 0. => color,
                     2 => Color::from_rgba(80, 195, 255, 255),
@@ -131,6 +133,8 @@ pub fn draw_game(game: &Game) {
     }
 
     game.entities.effects.draw(false);
+    // Keep the cap round even when the board is wider than it is tall.
+    let aspect = board_aspect();
     for ball in game.entities.balls.iter() {
         if ball.slow_remaining > 0. && !ball.is_held() {
             let alpha = (ball.slow_remaining * 6.).min(1.);
@@ -142,31 +146,32 @@ pub fn draw_game(game: &Game) {
                 Color::new(0.25, 0.95, 1., alpha),
             );
         }
+        let radius = vec2(1. / aspect.min(1.), aspect.max(1.)) * ball.radius;
         match ball.ball_effect {
             BallEffect::Normal => {
                 draw_texture_ex(
                     &game.textures.ball,
-                    ball.x - ball.radius,
-                    ball.y - ball.radius,
+                    ball.x - radius.x,
+                    ball.y - radius.y,
                     color,
                     DrawTextureParams {
-                        dest_size: Some(Vec2::new(ball.radius * 2.0, ball.radius * 2.0)),
+                        dest_size: Some(radius * 2.),
                         ..Default::default()
                     },
                 );
             }
             BallEffect::Fire { animation, .. } => {
                 let fire_ball_effect_texture = &game.textures.fire_ball_effects[animation.frame];
-                let effect_size = ball.radius * 2.0 * FIRE_BALL_EFFECT_SCALE;
+                let effect_size = radius * 2.0 * FIRE_BALL_EFFECT_SCALE;
                 let effect_offset = effect_size / 2.0;
 
                 draw_texture_ex(
                     fire_ball_effect_texture,
-                    ball.x - effect_offset,
-                    ball.y - effect_offset,
+                    ball.x - effect_offset.x,
+                    ball.y - effect_offset.y,
                     color,
                     DrawTextureParams {
-                        dest_size: Some(Vec2::new(effect_size, effect_size)),
+                        dest_size: Some(effect_size),
                         ..Default::default()
                     },
                 );
@@ -198,6 +203,22 @@ fn draw_player(game: &Game, color: Color) {
     if game.active.beer_fountain_end_time > 0.0 {
         super::fountain::draw_beer_fountain(game, color);
     } else {
+        if let Some(outline) = &game.textures.paddle_outline {
+            let paddle = &game.entities.player;
+            let size = vec2(paddle.width, paddle.height);
+            for (dx, dy) in [(-2., 0.), (2., 0.), (0., -2.), (0., 2.)] {
+                draw_texture_ex(
+                    outline,
+                    paddle.x + dx,
+                    paddle.y + dy,
+                    Color::new(1., 0.88, 0.52, 0.9),
+                    DrawTextureParams {
+                        dest_size: Some(size),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
         draw_texture_ex(
             &game.textures.paddle,
             game.entities.player.x,
@@ -214,7 +235,35 @@ fn draw_player(game: &Game, color: Color) {
     }
 }
 
+pub fn board_aspect() -> f32 {
+    let (width, height) = screen_size();
+    let (_, _, w, h) = game_viewport(width as i32, height as i32);
+    w.max(1) as f32 / h.max(1) as f32
+}
+
 fn game_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
+    if crate::touch_layout() {
+        return mobile_viewport(width, height);
+    }
+    desktop_viewport(width, height)
+}
+
+// Framebuffer coordinates start at the bottom left. Leave drag space below
+// the bottle and keep the score and pause controls outside the bricks.
+fn mobile_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
+    let short = width.min(height);
+    if width * 2 >= height * 3 {
+        let bottom = height / 12;
+        let w = (width - 2 * super::ui::HUD_WIDTH * height / WORLD_W as i32).min(height * 3 / 2);
+        return ((width - w) / 2, bottom, w, height - bottom);
+    }
+    let top = (short / 5).max(72).min(height / 4);
+    let h = (height - top - short / 7).min(width * 13 / 10).max(1);
+    let w = width.min(h * 3 / 2);
+    ((width - w) / 2, (height - h - top).max(0), w, h)
+}
+
+fn desktop_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
     // Keep the full board when the HUD fits beside it. Otherwise leave a top margin.
     let side = width.min(height);
     let margin = if (width - side) / 2 >= super::ui::HUD_WIDTH * side / WORLD_W as i32 {
@@ -271,6 +320,22 @@ fn get_color(game: &Game) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_board_leaves_room_for_touches_and_controls() {
+        for (width, height) in [(402, 670), (320, 480), (750, 318), (568, 280)] {
+            let (left, bottom, w, h) = mobile_viewport(width, height);
+            assert!(bottom >= 20 && left >= 0 && left + w <= width && bottom + h <= height);
+            if height > width {
+                assert!(height - bottom - h >= width * 6 / 100 + 50);
+                assert_eq!(w, width);
+                assert!(h > w);
+            } else {
+                assert!(left >= height * super::super::ui::HUD_WIDTH / 500);
+                assert!(w > h);
+            }
+        }
+    }
 
     #[test]
     fn touch_positions_follow_the_visible_playfield() {

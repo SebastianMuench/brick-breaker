@@ -79,6 +79,27 @@ impl Paddle {
         }
     }
 
+    pub fn mobile() -> Self {
+        let width = WORLD_W * 0.21;
+        let height = WORLD_H * 0.07;
+        Self {
+            x: (WORLD_W - width) * 0.5,
+            y: WORLD_H - height,
+            width,
+            height,
+            base_width: width,
+            base_height: height,
+            ..Self::new()
+        }
+    }
+
+    pub fn fit_mobile_board(&mut self, aspect: f32) {
+        // Keep the bottle and its hitbox aligned after rotation or expansion.
+        self.base_height = self.base_width / 3. * aspect.clamp(0.9, 1.55);
+        self.update_paddle_size();
+        self.y = WORLD_H - self.height;
+    }
+
     pub fn update_paddle_effects(&mut self, now: f64) {
         self.paddle_effects.retain(|effect| !effect.is_expired(now));
         self.update_paddle_size();
@@ -381,6 +402,24 @@ pub enum BallEffect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mobile_paddle_stays_on_screen_after_rotation_and_expansion() {
+        let mut player = Paddle::mobile();
+        player
+            .paddle_effects
+            .push(PaddleEffect::Expanded { expires_at: 1. });
+        for aspect in [1.6, 0.8, 1.6] {
+            player.fit_mobile_board(aspect);
+            assert_eq!(player.width, 210.);
+            assert_eq!(player.bottom(), crate::WORLD_H);
+            let visible = player.hitbox();
+            assert!(visible.y + visible.height <= crate::WORLD_H);
+        }
+        player.update_paddle_effects(2.);
+        player.fit_mobile_board(1.);
+        assert_eq!((player.width, player.height), (105., 35.));
+    }
 
     const EPSILON: f32 = 0.0001;
 

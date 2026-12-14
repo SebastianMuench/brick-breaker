@@ -2,7 +2,7 @@ use crate::draw::particles::{Effects, Wall};
 use macroquad::prelude::*;
 
 use crate::{
-    BLOCKS_H, BLOCKS_W, PADDLE_MOVE_DELTA, WORLD_H, WORLD_W,
+    PADDLE_MOVE_DELTA, WORLD_H, WORLD_W,
     entities::{
         Ball, BallEffect, Block, BlockCoordinates, FallingPowerUp, PowerUp, Rect as EntityRect,
     },
@@ -29,7 +29,7 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
             for (j, row) in entities.blocks.iter().enumerate() {
                 for (i, block) in row.iter().enumerate() {
                     if block.hits_left == 0
-                        || !block_collides(x, ball.y, ball.radius, &calculate_block_rect(i, j))
+                        || !block_collides(x, ball.y, ball.radius, &entities.grid.block_rect(i, j))
                     {
                         continue;
                     }
@@ -47,7 +47,7 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
                 if block.hits_left == 0 {
                     continue;
                 }
-                let rect = calculate_block_rect(i, j);
+                let rect = entities.grid.block_rect(i, j);
                 if block_collides(ball.x, ball.y, ball.radius, &rect) {
                     let pierce = entities.heroes.spend_pierce() || fire;
                     hit_block(
@@ -72,7 +72,7 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
         if block.hits_left > 0 {
             hit_block(
                 block,
-                calculate_block_rect(i, j),
+                entities.grid.block_rect(i, j),
                 fire,
                 &mut entities.effects,
                 &mut entities.falling_power_ups,
@@ -86,12 +86,12 @@ pub fn update_lava_lamp(entities: &mut GameEntities, dt: f32, fountain: bool) {
     use crate::power_ups::lava_lamp::RADIUS;
     let paddle = entities.player.active_hitbox(fountain);
     entities.lava_lamp.advance(dt, paddle, |pos| {
-        if pos.y - RADIUS >= WORLD_H / 2. {
+        if pos.y - RADIUS >= entities.grid.brick_area_height() {
             return false;
         }
         for (j, row) in entities.blocks.iter_mut().enumerate().rev() {
             for (i, block) in row.iter_mut().enumerate() {
-                let rect = calculate_block_rect(i, j);
+                let rect = entities.grid.block_rect(i, j);
                 if block.hits_left > 0 && block_collides(pos.x, pos.y, RADIUS, &rect) {
                     hit_block(
                         block,
@@ -115,7 +115,7 @@ pub fn destroy_block(entities: &mut GameEntities, row: usize, column: usize) {
     if block.hits_left > 0 {
         hit_block(
             block,
-            calculate_block_rect(column, row),
+            entities.grid.block_rect(column, row),
             true,
             &mut entities.effects,
             &mut entities.falling_power_ups,
@@ -190,17 +190,6 @@ fn spawn_falling_power_up(
         power_up,
         velocity_y,
     });
-}
-
-pub fn calculate_block_rect(i: usize, j: usize) -> BlockCoordinates {
-    let block_width = WORLD_W / BLOCKS_W as f32;
-    let block_height = WORLD_H / (2.0 * BLOCKS_H as f32);
-    BlockCoordinates {
-        x: i as f32 * block_width,
-        y: j as f32 * block_height,
-        width: block_width,
-        height: block_height,
-    }
 }
 
 fn block_collides(x: f32, y: f32, radius: f32, block: &BlockCoordinates) -> bool {
@@ -374,6 +363,7 @@ fn release_sticky_ball(ball: &mut Ball, paddle_velocity_x: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{BLOCKS_H, BLOCKS_W};
 
     const EPSILON: f32 = 0.0001;
 

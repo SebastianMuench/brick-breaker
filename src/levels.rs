@@ -1,6 +1,6 @@
 use crate::{
-    BLOCKS_H, BLOCKS_W,
-    entities::{Block, PowerUp},
+    BLOCKS_H, BLOCKS_W, WORLD_H, WORLD_W,
+    entities::{Block, BlockCoordinates, PowerUp},
 };
 
 pub type Board = [[Block; BLOCKS_W]; BLOCKS_H];
@@ -47,8 +47,92 @@ const LAYOUTS: [[[u8; BLOCKS_W]; BLOCKS_H]; 3] = [
 
 pub const LEVEL_COUNT: usize = LAYOUTS.len();
 
-pub fn new_board(level: usize, drop_chance: u32, items: &[PowerUp]) -> Board {
-    LAYOUTS[level].map(|row| row.map(|digit| Block::new(digit - b'0', drop_chance, items)))
+// Keep the ten-slot row stride for saved target indices and projection masks.
+// Portrait rounds use the first eight slots. Rotation never changes a live board.
+const PORTRAIT: [[[u8; 8]; BLOCKS_H]; LEVEL_COUNT] = [
+    [
+        *b"00000000",
+        *b"01111110",
+        *b"11222211",
+        *b"11111111",
+        *b"11100111",
+        *b"01111110",
+        *b"00111100",
+        *b"00011000",
+        *b"00000000",
+        *b"00000000",
+    ],
+    [
+        *b"11000011",
+        *b"12100121",
+        *b"11211211",
+        *b"01222210",
+        *b"00133100",
+        *b"01222210",
+        *b"11211211",
+        *b"12100121",
+        *b"11000011",
+        *b"00000000",
+    ],
+    [
+        *b"22011022",
+        *b"11122111",
+        *b"11233211",
+        *b"12111121",
+        *b"13022031",
+        *b"12033021",
+        *b"11022011",
+        *b"12111121",
+        *b"01211210",
+        *b"00111100",
+    ],
+];
+
+#[derive(Clone, Copy)]
+pub enum Grid {
+    Standard,
+    Landscape,
+    Portrait,
+}
+
+impl Grid {
+    pub fn mobile(self) -> bool {
+        !matches!(self, Self::Standard)
+    }
+
+    pub fn brick_area_height(self) -> f32 {
+        WORLD_H * if self.mobile() { 0.56 } else { 0.5 }
+    }
+
+    pub fn columns(self) -> usize {
+        match self {
+            Self::Standard | Self::Landscape => BLOCKS_W,
+            Self::Portrait => PORTRAIT[0][0].len(),
+        }
+    }
+
+    pub fn block_rect(self, column: usize, row: usize) -> BlockCoordinates {
+        let width = WORLD_W / self.columns() as f32;
+        let height = self.brick_area_height() / BLOCKS_H as f32;
+        BlockCoordinates {
+            x: column as f32 * width,
+            y: row as f32 * height,
+            width,
+            height,
+        }
+    }
+
+    pub fn new_board(self, level: usize, drop_chance: u32, items: &[PowerUp]) -> Board {
+        std::array::from_fn(|row| {
+            std::array::from_fn(|col| {
+                let digit = match self {
+                    Self::Standard | Self::Landscape => LAYOUTS[level][row][col],
+                    Self::Portrait => PORTRAIT[level][row].get(col).copied().unwrap_or(b'0'),
+                };
+                Block::new(digit - b'0', drop_chance, items)
+            })
+        })
+    }
 }
 
 #[cfg(test)]
@@ -57,16 +141,21 @@ mod tests {
 
     #[test]
     fn boards_require_progressively_more_hits() {
-        let mut previous = 0;
-        for level in 0..LEVEL_COUNT {
-            let board = new_board(level, 0, &[]);
-            let mut hits = 0;
-            for block in board.iter().flatten() {
-                assert!(block.hits_left <= 3);
-                hits += usize::from(block.hits_left);
+        for grid in [Grid::Standard, Grid::Portrait, Grid::Landscape] {
+            let mut previous = 0;
+            for level in 0..LEVEL_COUNT {
+                let board = grid.new_board(level, 0, &[]);
+                for row in board {
+                    assert!(row[grid.columns()..].iter().all(|b| b.hits_left == 0));
+                }
+                let mut hits = 0;
+                for block in board.iter().flatten() {
+                    assert!(block.hits_left <= 3);
+                    hits += usize::from(block.hits_left);
+                }
+                assert!(hits > previous);
+                previous = hits;
             }
-            assert!(hits > previous);
-            previous = hits;
         }
     }
 }

@@ -4,7 +4,7 @@ use crate::{
         self, draw_game, draw_item_overview, draw_menu, draw_pause, draw_settings, set_game_camera,
     },
     entities::{Ball, Block, FallingPowerUp, Paddle, PowerUp},
-    levels::{Board, LEVEL_COUNT, new_board},
+    levels::{Board, Grid, LEVEL_COUNT},
     menu::{MenuOption, PauseAction, ResultAction, UiState},
     minigames::Minigame,
     power_ups::{ActiveEffects, PickupTextures},
@@ -20,7 +20,7 @@ use macroquad::{
         is_mouse_button_pressed, is_mouse_button_released, mouse_position, touches,
     },
     math::Vec2,
-    texture::{Texture2D, load_texture},
+    texture::{Texture2D, load_image, load_texture},
     time::get_frame_time,
 };
 
@@ -32,19 +32,29 @@ pub struct GameEntities {
     pub player: Paddle,
     pub balls: Vec<Ball>,
     pub blocks: Board,
+    pub grid: Grid,
     pub level: usize,
     pub falling_power_ups: Vec<FallingPowerUp>,
 }
 
 impl GameEntities {
     pub fn new(level: usize, drop_chance: u32, items: &[PowerUp]) -> Self {
+        Self::for_level(level, drop_chance, items, Grid::Standard)
+    }
+
+    fn for_level(level: usize, drop_chance: u32, items: &[PowerUp], grid: Grid) -> Self {
         GameEntities {
             heroes: crate::power_ups::heroes::HeroEffects::new(items),
             lava_lamp: Default::default(),
             effects: Default::default(),
-            player: Paddle::new(),
+            player: if grid.mobile() {
+                Paddle::mobile()
+            } else {
+                Paddle::new()
+            },
             balls: vec![Ball::new()],
-            blocks: new_board(level, drop_chance, items),
+            grid,
+            blocks: grid.new_board(level, drop_chance, items),
             level,
             falling_power_ups: Vec::new(),
         }
@@ -75,6 +85,7 @@ pub struct GameTextures {
     pub pirates: draw::pirates::Art,
     pub rooms: draw::background::Rooms,
     pub paddle: Texture2D,
+    pub paddle_outline: Option<Texture2D>,
     pub block: Texture2D,
     pub ball: Texture2D,
     pickups: PickupTextures,
@@ -87,6 +98,21 @@ pub struct GameTextures {
 
 impl GameTextures {
     pub async fn load() -> Self {
+        let image = load_image("assets/yachter.png").await.unwrap();
+        let paddle = Texture2D::from_image(&image);
+        let paddle_outline = crate::touch_layout().then(|| {
+            // A small alpha mask keeps the rim crisp without a second asset.
+            let (w, h) = (192, 68);
+            let mut mask = vec![255; w * h * 4];
+            for y in 0..h {
+                for x in 0..w {
+                    let source = (y * image.height() / h) * image.width() + x * image.width() / w;
+                    mask[(y * w + x) * 4 + 3] = image.bytes[source * 4 + 3];
+                }
+            }
+            Texture2D::from_rgba8(w as u16, h as u16, &mask)
+        });
+        drop(image);
         let portraits = load_texture("assets/expedition-heroes.png").await.unwrap();
         portraits.set_filter(macroquad::texture::FilterMode::Nearest);
         let pirates = draw::pirates::Art::load().await;
@@ -97,7 +123,8 @@ impl GameTextures {
             pickups: PickupTextures::load(&pirates.box_art).await,
             pirates,
             rooms: draw::background::Rooms::load().await,
-            paddle: load_texture("assets/yachter.png").await.unwrap(),
+            paddle,
+            paddle_outline,
             block: load_texture("assets/block.png").await.unwrap(),
             ball: load_texture("assets/bottle-cap.png").await.unwrap(),
             fire_ball_effects: vec![
@@ -121,16 +148,30 @@ impl GameTextures {
     }
 }
 
+// Movement constants are distances per tick at the original 60 FPS pace.
+const TICKS_PER_SECOND: f64 = 60.;
+const STEP: f32 = (1. / TICKS_PER_SECOND) as f32;
+
 #[derive(Clone)]
 pub struct GameTimers {
+    fractional_ticks: f64,
     // Level clock advances only during live play.
     pub now: f64,
     pub next_speed_increase_time: f64,
 }
 
 impl GameTimers {
+    fn ticks_due(&mut self, elapsed: f32) -> u32 {
+        // Bound catch-up after a stall or a backgrounded tab.
+        self.fractional_ticks += (f64::from(elapsed) * TICKS_PER_SECOND).clamp(0., 6.);
+        let ticks = self.fractional_ticks.floor();
+        self.fractional_ticks -= ticks;
+        ticks as u32
+    }
+
     fn new() -> Self {
         GameTimers {
+            fractional_ticks: 0.,
             now: 0.,
             next_speed_increase_time: 10.0,
         }
@@ -147,6 +188,7 @@ pub struct Game {
     pub active: ActiveEffects,
     pub settings: GameSettings,
     dragging: bool,
+    release_pending: bool,
     pointer_controls: bool,
 }
 
@@ -167,16 +209,28 @@ impl Game {
             active: ActiveEffects::default(),
             settings,
             dragging: false,
+            release_pending: false,
             pointer_controls: false,
         }
     }
 
     fn start_level(&mut self, level: usize) {
         self.dragging = false;
-        self.entities = GameEntities::new(
+        self.release_pending = false;
+        let mobile = crate::touch_layout();
+        let grid =
+            if mobile && macroquad::window::screen_width() < macroquad::window::screen_height() {
+                Grid::Portrait
+            } else if mobile {
+                Grid::Landscape
+            } else {
+                Grid::Standard
+            };
+        self.entities = GameEntities::for_level(
             level,
             self.settings.item_frequency.drop_chance(),
             &self.settings.enabled_items,
+            grid,
         );
         self.ui.result = ResultAction::Play;
         self.state = GameState::Playing;
@@ -190,10 +244,7 @@ impl Game {
             is_mouse_button_pressed(MouseButton::Left).then(|| Vec2::from(mouse_position()));
         self.pointer_controls |= press.is_some();
 
-        if matches!(
-            self.state,
-            GameState::Playing | GameState::LevelCleared | GameState::GameWon
-        ) {
+        if matches!(self.state, GameState::LevelCleared | GameState::GameWon) {
             self.entities
                 .effects
                 .advance(macroquad::time::get_frame_time());
@@ -216,9 +267,15 @@ impl Game {
                 {
                     self.state = GameState::Pause(PauseAction::Resume);
                     self.dragging = false;
+                    self.release_pending = false;
                 } else {
-                    self.dragging |= press.is_some();
-                    self.update_playing();
+                    self.capture_input(press.is_some());
+                    for _ in 0..self.timers.ticks_due(get_frame_time()) {
+                        self.tick();
+                        if !matches!(self.state, GameState::Playing) {
+                            break;
+                        }
+                    }
                 }
             }
             GameState::Pause(selected) => {
@@ -444,13 +501,12 @@ impl Game {
         }
     }
 
-    pub fn update_playing(&mut self) {
-        self.timers.now += f64::from(get_frame_time());
-        self.entities.advance_heroes(
-            get_frame_time(),
-            self.active.beer_fountain_end_time > self.timers.now,
-        );
-        self.active.before_input(get_frame_time());
+    fn tick(&mut self) {
+        self.entities.effects.advance(STEP);
+        self.timers.now += 1. / TICKS_PER_SECOND;
+        self.entities
+            .advance_heroes(STEP, self.active.beer_fountain_end_time > self.timers.now);
+        self.active.before_input(STEP);
         self.handle_input();
         self.update_entities();
         let session = self.handle_collision();
@@ -478,7 +534,7 @@ impl Game {
         handle_block_collision(&mut self.entities, self.active.beamer_remaining > 0.);
         update_lava_lamp(
             &mut self.entities,
-            macroquad::time::get_frame_time(),
+            STEP,
             self.active.beer_fountain_end_time > 0.,
         );
         let session = self.active.collect(
@@ -494,7 +550,7 @@ impl Game {
     }
 
     fn update_entities(&mut self) {
-        let dt = get_frame_time();
+        let dt = STEP;
         self.active
             .before_movement(&mut self.entities, &self.settings, self.timers.now, dt);
         update_player_position(self);
@@ -516,10 +572,23 @@ impl Game {
     pub fn automatic(&self) -> bool {
         self.active.kenner.is_some() || self.entities.heroes.auto > 0.
     }
+
+    // Browser frames can contain zero or several ticks. Latch releases
+    // until the first tick so quick taps are neither lost nor replayed.
+    fn capture_input(&mut self, pressed: bool) {
+        self.dragging |= pressed;
+        if self.dragging && touches().iter().any(|t| t.phase == TouchPhase::Cancelled) {
+            self.dragging = false;
+        }
+        self.release_pending |= is_key_pressed(KeyCode::Space)
+            || (self.dragging && is_mouse_button_released(MouseButton::Left));
+        self.dragging &= is_mouse_button_down(MouseButton::Left);
+    }
+
     fn handle_input(&mut self) {
         let beer_fountain_active = self.active.beer_fountain_end_time > self.timers.now;
         if self.automatic() {
-            self.dragging &= is_mouse_button_down(MouseButton::Left);
+            self.release_pending = false;
             crate::power_ups::kenner::steer(
                 &mut self.entities.player,
                 &self.entities.balls,
@@ -528,12 +597,6 @@ impl Game {
             return;
         }
         let previous_x = self.entities.player.x;
-        if self.dragging && touches().iter().any(|t| t.phase == TouchPhase::Cancelled) {
-            self.dragging = false;
-        }
-        let released = self.dragging && is_mouse_button_released(MouseButton::Left);
-        self.dragging &= is_mouse_button_down(MouseButton::Left);
-
         {
             let player = &mut self.entities.player;
 
@@ -554,7 +617,7 @@ impl Game {
             player.velocity_x = player.x - previous_x;
         }
 
-        if released || is_key_pressed(KeyCode::Space) {
+        if std::mem::take(&mut self.release_pending) {
             release_sticky_balls(self);
         }
     }
@@ -582,6 +645,52 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ball_travels_the_same_distance_per_second_at_different_refresh_rates() {
+        for fps in [30, 60, 90, 120, 144, 240] {
+            let mut timers = GameTimers::new();
+            let mut balls = [Ball {
+                x: 0.,
+                y: 0.,
+                velocity_x: 0.75,
+                velocity_y: 0.75,
+                ..Ball::new()
+            }];
+            for _ in 0..fps {
+                for _ in 0..timers.ticks_due(1. / fps as f32) {
+                    update_ball_position(&mut balls, STEP);
+                }
+            }
+            assert_eq!((balls[0].x, balls[0].y), (45., 45.), "{fps} FPS");
+        }
+    }
+
+    #[test]
+    fn clock_keeps_partial_ticks_without_replaying_long_stalls() {
+        let mut timers = GameTimers::new();
+        assert_eq!(timers.ticks_due(STEP / 2.), 0);
+        assert_eq!(timers.ticks_due(30.), 6);
+        assert_eq!(timers.ticks_due(STEP / 2.), 1);
+        assert_eq!(timers.ticks_due(0.), 0);
+    }
+
+    #[test]
+    fn portrait_round_uses_full_width_for_hits_and_drops() {
+        let mut e = GameEntities::for_level(0, 0, &[], Grid::Portrait);
+        let rect = e.grid.block_rect(7, 3);
+        assert_eq!(rect.x + rect.width, crate::WORLD_W);
+        e.balls[0].x = rect.x + rect.width / 2.;
+        e.balls[0].y = rect.y + rect.height / 2.;
+        e.blocks[3][7].power_up = Some(PowerUp::PartyBox);
+        handle_block_collision(&mut e, false);
+        assert_eq!(e.blocks[3][7].hits_left, 0);
+        assert_eq!(e.blocks[3][6].hits_left, 1);
+        assert_eq!(e.falling_power_ups.len(), 1);
+        assert!(e.falling_power_ups[0].x > rect.x);
+        assert_eq!(e.player.width, 105.);
+        assert_eq!(e.player.y + e.player.height, crate::WORLD_H);
+    }
 
     #[test]
     fn immediate_heroes_finish_short_boards() {
