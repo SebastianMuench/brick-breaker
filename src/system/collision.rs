@@ -1,3 +1,4 @@
+use crate::draw::particles::{Effects, Wall};
 use macroquad::prelude::*;
 
 use crate::{
@@ -48,7 +49,13 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
                 }
                 let rect = calculate_block_rect(i, j);
                 if block_collides(ball.x, ball.y, ball.radius, &rect) {
-                    hit_block(block, rect, fire, &mut entities.falling_power_ups);
+                    hit_block(
+                        block,
+                        rect,
+                        fire,
+                        &mut entities.effects,
+                        &mut entities.falling_power_ups,
+                    );
                     if !fire {
                         bounce_off_block(ball, rect);
                         break 'rows;
@@ -65,6 +72,7 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
                 block,
                 calculate_block_rect(i, j),
                 fire,
+                &mut entities.effects,
                 &mut entities.falling_power_ups,
             );
         }
@@ -75,8 +83,10 @@ fn hit_block(
     block: &mut Block,
     rect: BlockCoordinates,
     fire: bool,
+    effects: &mut Effects,
     drops: &mut Vec<FallingPowerUp>,
 ) {
+    effects.hit(rect, block.hits_left, fire);
     block.hits_left = if fire { 0 } else { block.hits_left - 1 };
     if block.hits_left == 0 {
         spawn_falling_power_up(drops, rect, block.power_up.take());
@@ -204,9 +214,11 @@ pub fn handle_site_collision(game: &mut Game) {
         }
 
         if ball.x - ball.radius <= 0.0 {
+            game.entities.effects.wall(Wall::Left);
             ball.velocity_x = ball.velocity_x.abs();
             ball.x = ball.radius;
         } else if ball.x + ball.radius >= WORLD_W {
+            game.entities.effects.wall(Wall::Right);
             ball.velocity_x = -ball.velocity_x.abs();
             ball.x = WORLD_W - ball.radius;
         }
@@ -220,6 +232,7 @@ pub fn handle_top_collision(game: &mut Game) {
         }
 
         if ball.y - ball.radius <= 0.0 {
+            game.entities.effects.wall(Wall::Top);
             ball.velocity_y = ball.velocity_y.abs();
             ball.y = ball.radius;
         }
@@ -293,7 +306,9 @@ pub fn handle_paddle_collision(game: &mut Game) {
     let sticky_active = game.entities.player.has_sticky_effect();
 
     for ball in game.entities.balls.iter_mut() {
-        handle_ball_paddle_collision(ball, paddle_hitbox, paddle_velocity_x, sticky_active);
+        if handle_ball_paddle_collision(ball, paddle_hitbox, paddle_velocity_x, sticky_active) {
+            game.entities.effects.paddle(vec2(ball.x, paddle_hitbox.y));
+        }
     }
 }
 

@@ -4,7 +4,6 @@ use macroquad::{
     math::{Rect as TextureRect, Vec2, vec2},
     miniquad::window::screen_size,
     shapes::draw_rectangle,
-    text::{TextParams, draw_text_ex},
     texture::{DrawTextureParams, draw_texture_ex},
     time::get_time,
 };
@@ -22,21 +21,14 @@ const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
 pub fn draw_game(game: &Game) {
     let color = get_color(game);
 
-    let progress = format!(
-        "LEVEL {} / {}",
+    super::ui::hud(
         game.entities.level + 1,
-        crate::levels::LEVEL_COUNT
-    );
-    draw_text_ex(
-        &progress,
-        8.,
-        WORLD_H * 0.5 + 18.,
-        TextParams {
-            font_size: 36,
-            font_scale: 1. / 3.,
-            color: Color::from_rgba(145, 153, 175, 255),
-            ..Default::default()
-        },
+        game.entities
+            .blocks
+            .iter()
+            .flatten()
+            .filter(|b| b.hits_left > 0)
+            .count(),
     );
     if let Some(pool) = &game.timers.pool {
         super::pool::draw_pool(pool);
@@ -79,18 +71,39 @@ pub fn draw_game(game: &Game) {
                     3 => Color::from_rgba(255, 186, 60, 255),
                     _ => color,
                 };
+                draw_rectangle(
+                    x + 1.,
+                    y + 3.,
+                    block_width - 2.,
+                    block_height - 2.,
+                    super::arcade::INK,
+                );
                 draw_texture_ex(
                     texture,
-                    x,
-                    y,
+                    x + 1.,
+                    y + 1.,
                     tint,
                     DrawTextureParams {
-                        dest_size: Some(Vec2::new(block_width, block_height)),
+                        dest_size: Some(Vec2::new(block_width - 2., block_height - 3.)),
                         source,
                         ..Default::default()
                     },
                 );
 
+                draw_rectangle(
+                    x + 4.,
+                    y + 2.,
+                    block_width - 8.,
+                    1.5,
+                    Color::new(1., 1., 1., 0.55),
+                );
+                draw_rectangle(
+                    x + 3.,
+                    y + block_height - 6.,
+                    block_width - 6.,
+                    3.,
+                    Color::new(0.06, 0.04, 0.15, 0.38),
+                );
                 // Keep durability readable during rainbow and charcoal effects.
                 if block.hits_left > 1 {
                     let count = block.hits_left as f32;
@@ -128,6 +141,7 @@ pub fn draw_game(game: &Game) {
         super::beamer::draw_beamer(game);
     }
 
+    game.entities.effects.draw(false);
     for ball in game.entities.balls.iter() {
         if ball.slow_remaining > 0. && !ball.is_held() {
             let alpha = (ball.slow_remaining * 6.).min(1.);
@@ -172,6 +186,7 @@ pub fn draw_game(game: &Game) {
     }
 
     for power_up in game.entities.falling_power_ups.iter() {
+        game.entities.effects.glow(power_up);
         draw_power_up(game, power_up, color);
     }
     if let Some(effect) = &game.timers.kenner {

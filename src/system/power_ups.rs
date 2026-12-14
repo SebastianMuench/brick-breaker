@@ -21,6 +21,9 @@ pub fn handle_power_up_collision(game: &mut Game) {
 
     for power_up in falling_power_ups {
         if power_up_collides_with_paddle(&power_up, paddle_hitbox) {
+            game.entities
+                .effects
+                .pickup(vec2(power_up.x + power_up.width / 2., paddle_hitbox.y));
             collected_power_ups.push(power_up.power_up);
         } else if power_up.y <= WORLD_H {
             remaining_power_ups.push(power_up);

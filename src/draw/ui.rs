@@ -1,70 +1,47 @@
-use macroquad::{
-    camera::{Camera2D, set_camera},
-    color::{Color, WHITE, YELLOW},
-    math::{Rect, Vec2},
-    shapes::draw_rectangle,
-    text::{draw_text, measure_text},
-    window::{screen_height, screen_width},
-};
-
-// Scale pause and level messages to fit small canvases.
-fn ui_scale() -> f32 {
-    (screen_width() / 600.0)
-        .min(screen_height() / 480.0)
-        .clamp(0.01, 1.0)
-}
-
-fn ui_width() -> f32 {
-    screen_width() / ui_scale()
-}
-fn ui_height() -> f32 {
-    screen_height() / ui_scale()
-}
+use super::arcade::*;
+use macroquad::prelude::*;
 
 pub fn set_ui_camera() {
-    set_camera(&Camera2D {
-        target: Vec2::new(ui_width() / 2., ui_height() / 2.),
-        zoom: Vec2::new(2. / ui_width(), 2. / ui_height()),
-        ..Default::default()
-    });
+    set_camera(&camera(viewport()));
 }
 
 pub fn pause_button() -> Rect {
     Rect::new(screen_width() - 48., 0., 48., 48.)
 }
-
 pub fn draw_pause_button() {
-    let button = pause_button();
-    draw_rectangle(button.x + 5., 5., 38., 38., Color::new(0., 0., 0., 0.75));
-    for x in [button.x + 16., button.x + 27.] {
-        draw_rectangle(x, 14., 5., 20., WHITE);
+    let x = pause_button().x + 6.;
+    button_face(Rect::new(x, 5., 36., 34.), ARCADE_GOLD, AMBER, false);
+    for dx in [10., 21.] {
+        draw_rectangle(x + dx, 14., 5., 16., INK);
     }
 }
 
-fn draw_centered_text(text: &str, font_size: u16, color: Color) {
-    // Optional: draw a semi-transparent background overlay to make the text pop
-    draw_rectangle(
-        0.0,
-        0.0,
-        ui_width(),
-        ui_height(),
-        Color::new(0.0, 0.0, 0.0, 0.5),
+pub fn hud(level: usize, remaining: usize) {
+    let y = crate::WORLD_H / 2. + 5.;
+    draw_rectangle(5., y, 132., 20., INK);
+    draw_rectangle(6., y + 1., 60., 18., ARCADE_GOLD);
+    label(
+        &format!("LV {level} / {}", crate::levels::LEVEL_COUNT),
+        36.,
+        y + 10.,
+        15,
+        INK,
     );
-
-    let dimensions = measure_text(text, None, font_size, 1.0);
-    let x = (ui_width() - dimensions.width) / 2.0;
-    let y = (ui_height() - dimensions.height) / 2.0 + dimensions.offset_y;
-    draw_text(text, x, y, font_size as f32, color);
+    label(&format!("{remaining:02} LEFT"), 101., y + 10., 15, WHITE);
 }
 
+fn panel(level: usize, title: &str, hint: &str) {
+    let view = viewport();
+    draw_rectangle(view.x, view.y, view.w, view.h, Color { a: 0.48, ..INK });
+    button_face(Rect::new(-183., -89., 366., 178.), INK, BLACK, false);
+    label(&format!("LEVEL {level}"), 0., -61., 23, MUTED);
+    pixel_title(title, -32., 5.);
+    let y = button_face(Rect::new(-139., 32., 278., 36.), ARCADE_GOLD, AMBER, false);
+    label(hint, 0., y, 21, INK);
+}
 pub fn draw_level_cleared(level: usize) {
-    draw_centered_text(
-        &format!("Level {level} clear! Tap or press Space"),
-        30,
-        YELLOW,
-    );
+    panel(level, "LEVEL CLEAR", "SPACE / TAP TO CONTINUE");
 }
-
 pub fn draw_pause(level: usize) {
-    draw_centered_text(&format!("Level {level} paused - Tap or press P"), 30, WHITE);
+    panel(level, "PAUSED", "P / TAP TO RESUME");
 }

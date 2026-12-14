@@ -27,6 +27,7 @@ use macroquad::{
 
 #[derive(Clone)]
 pub struct GameEntities {
+    pub effects: draw::particles::Effects,
     pub player: Paddle,
     pub balls: Vec<Ball>,
     pub blocks: Board,
@@ -37,6 +38,7 @@ pub struct GameEntities {
 impl GameEntities {
     pub fn new(level: usize, drop_chance: u32, items: &[PowerUp]) -> Self {
         GameEntities {
+            effects: Default::default(),
             player: Paddle::new(),
             balls: vec![Ball::new()],
             blocks: new_board(level, drop_chance, items),
@@ -66,6 +68,7 @@ impl GameEntities {
 
 #[derive(Clone)]
 pub struct GameTextures {
+    pub rooms: draw::background::Rooms,
     pub paddle: Texture2D,
     pub block: Texture2D,
     pub ball: Texture2D,
@@ -97,6 +100,7 @@ impl GameTextures {
         let beamer = load_texture("assets/beamer-power-up.png").await.unwrap();
         beamer.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
+            rooms: draw::background::Rooms::load().await,
             paddle: load_texture("assets/yachter.png").await.unwrap(),
             block: load_texture("assets/block.png").await.unwrap(),
             ball: load_texture("assets/bottle-cap.png").await.unwrap(),
@@ -231,6 +235,14 @@ impl Game {
             is_mouse_button_pressed(MouseButton::Left).then(|| Vec2::from(mouse_position()));
         self.pointer_controls |= press.is_some();
 
+        if matches!(
+            self.state,
+            GameState::Playing | GameState::LevelCleared | GameState::GameWon
+        ) {
+            self.entities
+                .effects
+                .advance(macroquad::time::get_frame_time());
+        }
         match self.state {
             GameState::Menu => self.update_main_menu(press),
             GameState::ItemOverview => self.update_item_overview(press),
@@ -426,6 +438,10 @@ impl Game {
                     matches!(self.state, GameState::GameWon),
                     self.ui.result,
                 );
+                if matches!(self.state, GameState::GameWon) {
+                    set_game_camera();
+                    self.entities.effects.draw(true);
+                }
             }
             GameState::LevelCleared => {
                 self.draw_playing();
@@ -445,6 +461,9 @@ impl Game {
         self.update_entities();
         self.handle_collision();
         self.state = self.entities.round_state();
+        if matches!(self.state, GameState::LevelCleared | GameState::GameWon) {
+            self.entities.effects.celebrate();
+        }
     }
 
     pub fn handle_collision(&mut self) {
@@ -475,6 +494,9 @@ impl Game {
         let dt = macroquad::time::get_frame_time();
         self.timers.beamer_remaining = (self.timers.beamer_remaining - dt).max(0.);
         update_ball_position(&mut self.entities.balls, dt);
+        for ball in &self.entities.balls {
+            self.entities.effects.trail(ball, dt);
+        }
         if let Some(partybox) = &mut self.timers.partybox {
             partybox.advance(dt, &mut self.entities.balls);
             if partybox.finished() {
@@ -541,7 +563,11 @@ impl Game {
     }
 
     pub fn draw_playing(&self) {
+        self.textures
+            .rooms
+            .draw(self.entities.level, self.entities.effects.time);
         set_game_camera();
+        draw::background::shade();
         draw_game(self);
     }
 }

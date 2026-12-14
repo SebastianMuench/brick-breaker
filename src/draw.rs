@@ -1,5 +1,7 @@
 mod arcade;
+pub mod background;
 mod main_menu;
+pub mod particles;
 pub use main_menu::{draw_menu, menu_at};
 mod beamer;
 mod fountain;
