@@ -2,7 +2,36 @@
 
 ## Project Structure & Module Organization
 
-This repository is a Rust 2024 Macroquad game crate named `Seppong`. Core source lives in `src/`: `main.rs` wires the game loop, while `game.rs`, `state.rs`, `system.rs`, `entities.rs`, and `draw.rs` separate gameplay, state, systems, entity definitions, and rendering. Bitmap assets used by the game live in `assets/` and are loaded by relative path at runtime. Cargo metadata is in `Cargo.toml`; `.cargo/config.toml` contains the WebAssembly target linker flag.
+Seppong is a Rust 2024 Macroquad game for desktop and WebAssembly. In `src/`,
+`main.rs` runs the game loop, `game.rs` coordinates updates and drawing, and
+`state.rs` defines screen transitions. Entity types live in `entities.rs`,
+movement and collisions in `system/`, and rendering in `draw/`. Runtime asset
+paths are relative to the project root.
+
+## Power-Ups and Minigames
+
+See [Adding a power-up](README.md#adding-a-power-up) for the workflow.
+
+- Register items in `src/power_ups/catalog.rs`. The catalog generates the
+  `PowerUp` enum and drives pickup textures, dimensions, and gallery order.
+  Keep the default weight of 1 unless deliberately changing balance. Weight
+  controls which enabled item drops after the frequency check succeeds.
+- Handle collection in `ActiveEffects::activate` in `src/power_ups/manager.rs`.
+  Give complex effects their own module under `src/power_ups/`. Use the level
+  clock or gameplay delta for durations so pauses and minigames freeze them.
+- Share custom icon animations between falling items and gallery cards via
+  `src/draw/pickups.rs`. Use the gallery's visible range for drawing and hit
+  testing so the last page works with any number of items.
+- Add challenges under `src/minigames/` and dispatch them through `Minigame`
+  and the shared `GameState::Minigame` state. When several items land together,
+  apply ordinary pickups in order and start only the first challenge.
+
+## Gameplay Verification
+
+Add focused tests for changed behavior, especially effect expiry, simultaneous
+pickups, and round completion after a minigame reward. For UI changes, check
+keyboard and pointer controls in landscape and portrait layouts. For gallery
+changes, test navigation across pages and toggling a card on the last page.
 
 ## Build, Test, and Development Commands
 
@@ -17,7 +46,7 @@ This repository is a Rust 2024 Macroquad game crate named `Seppong`. Core source
 
 ## Coding Style & Naming Conventions
 
-Use standard Rust formatting with 4-space indentation via `cargo fmt`. Keep modules focused and prefer explicit, descriptive names for gameplay concepts, such as `PowerUp`, `Game`, or `draw_pause`. Use `snake_case` for functions, variables, modules, and asset filenames where possible; use `PascalCase` for types and enum variants. Keep rendering code in `draw.rs` unless it is tightly coupled to entity state.
+Use standard Rust formatting with 4-space indentation via `cargo fmt`. Keep modules focused and prefer explicit, descriptive names for gameplay concepts, such as `PowerUp`, `Game`, or `draw_pause`. Use `snake_case` for functions, variables, and modules. Use `PascalCase` for types and enum variants. Keep rendering in focused modules under `src/draw/` and expose shared entry points through `src/draw.rs`.
 
 ## Commit & Pull Request Guidelines
 
@@ -34,8 +63,7 @@ Avoid painterly, blurred, photorealistic, or high-detail rendered styles.
 
 Export assets as PNG files with transparent backgrounds unless the game
 specifically needs a solid background. Keep objects centered with minimal
-empty padding, and name files in lowercase kebab-case, for example `speed-
-  power-up.png` or `enemy-paddle.png`.
+empty padding, and name files in lowercase kebab-case, for example `speed-power-up.png` or `enemy-paddle.png`.
 
 When requesting generated assets, describe the subject, orientation, scale,
 palette, and gameplay purpose. Example: “pixel-art beer bottle paddle, side
