@@ -75,7 +75,7 @@ at the usual item frequency.
 
 Catch the golden mask to freeze play. Reach the temple at the top of the
 island with four cards. Match machetes to jungle, paddles to rivers and coins
-to villages. Each step costs the number on the neighboring tile. A strength
+to deserts. Each step costs the number on the neighboring tile. A strength
 two card can pay for two consecutive one-cost steps or one two-cost step.
 Playing another card discards any leftover strength. Two weaker cards
 cannot pay for a single step. Running out of moves ends the trip safely.

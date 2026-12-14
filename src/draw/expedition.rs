@@ -76,9 +76,9 @@ fn terrain(kind: Terrain) -> (Color, &'static str, [u8; 7]) {
             "Fluss",
             [1, 2, 4, 8, 28, 28, 24],
         ),
-        Terrain::Village => (
+        Terrain::Desert => (
             color_u8!(192, 103, 34, 255),
-            "Dorf",
+            "Wüste",
             [14, 31, 27, 27, 27, 31, 14],
         ),
     }
@@ -118,7 +118,7 @@ fn island(c: Challenge) {
                     draw_rectangle(x + 2., y - 2., 2., 3., tint);
                 }
                 Terrain::River => draw_rectangle(x, y, 7., 2., tint),
-                Terrain::Village => draw_rectangle(x, y, 5., 4., tint),
+                Terrain::Desert => draw_rectangle(x, y, 5., 4., tint),
             }
         }
         if i == c.trek.pos {
@@ -147,7 +147,7 @@ fn island(c: Challenge) {
                 vec2(p.x - 9., y),
                 bits,
                 3.,
-                if kind == Terrain::Village {
+                if kind == Terrain::Desert {
                     ARCADE_GOLD
                 } else {
                     PAPER
@@ -178,7 +178,7 @@ fn island(c: Challenge) {
                 vec2(x - 12., r.y + 20.),
                 bits,
                 3.,
-                if kind == Terrain::Village {
+                if kind == Terrain::Desert {
                     ARCADE_GOLD
                 } else {
                     PAPER
@@ -238,7 +238,7 @@ fn face(hero: Hero) -> Face {
             "Gold Rush",
             ["6 Steine geben", "je ein normales", "Item"],
             ARCADE_GOLD,
-            terrain(Terrain::Village).2,
+            terrain(Terrain::Desert).2,
         ),
         Hero::Mary => Face(
             "Mary Ripley",

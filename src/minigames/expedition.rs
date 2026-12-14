@@ -34,16 +34,16 @@ pub const CELLS: [(i8, i8); 19] = [
 pub enum Terrain {
     Jungle,
     River,
-    Village,
+    Desert,
 }
 use Terrain::*;
 pub type Card = (Terrain, u8);
 const J: Card = (Jungle, 1);
 const R: Card = (River, 1);
-const V: Card = (Village, 1);
+const D: Card = (Desert, 1);
 const JJ: Card = (Jungle, 2);
 const RR: Card = (River, 2);
-const VV: Card = (Village, 2);
+const DD: Card = (Desert, 2);
 
 struct Puzzle {
     tiles: [Card; 19],
@@ -52,33 +52,33 @@ struct Puzzle {
 #[rustfmt::skip]
 const PUZZLES:&[Puzzle]=&[
  Puzzle{tiles:[
-       RR,V,JJ,
-     V,RR,JJ,R,
-   R,J,VV,R,V,
-     VV,J,V,JJ,
+       RR,D,JJ,
+     D,RR,JJ,R,
+   R,J,DD,R,D,
+     DD,J,D,JJ,
        R,J,RR
- ],hand:[JJ,RR,V,J]},
+ ],hand:[JJ,RR,D,J]},
  Puzzle{tiles:[
-       JJ,J,VV,
-     V,VV,V,J,
-   JJ,V,JJ,V,RR,
-     R,J,RR,V,
-       VV,J,R
- ],hand:[V,RR,JJ,J]},
+       JJ,J,DD,
+     D,DD,D,J,
+   JJ,D,JJ,D,RR,
+     R,J,RR,D,
+       DD,J,R
+ ],hand:[D,RR,JJ,J]},
  Puzzle{tiles:[
        RR,RR,J,
-     V,JJ,J,VV,
-   VV,R,V,J,RR,
-     J,V,J,V,
-       RR,J,VV
- ],hand:[R,JJ,VV,RR]},
+     D,JJ,J,DD,
+   DD,R,D,J,RR,
+     J,D,J,D,
+       RR,J,DD
+ ],hand:[R,JJ,DD,RR]},
  Puzzle{tiles:[
-       V,JJ,R,
-     JJ,V,RR,V,
-   V,R,VV,J,JJ,
-     JJ,R,V,RR,
-       V,J,JJ
- ],hand:[JJ,R,V,RR]},
+       D,JJ,R,
+     JJ,D,RR,D,
+   D,R,DD,J,JJ,
+     JJ,R,D,RR,
+       D,J,JJ
+ ],hand:[JJ,R,D,RR]},
 ];
 
 #[derive(Clone, Copy)]
@@ -339,7 +339,7 @@ mod tests {
         t.step(0, 13);
         assert_eq!(t.hand[0], J);
         assert!(t.legal(0, 8));
-        t.hand = [J, R, V, V];
+        t.hand = [J, R, D, D];
         assert!(!t.legal(2, 9) && !t.legal(3, 9));
         t.step(2, 14);
         assert_eq!(t.hand[0].1, 0);

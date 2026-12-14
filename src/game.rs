@@ -148,8 +148,8 @@ impl GameTextures {
     }
 }
 
-// Movement constants are distances per tick at the original 60 FPS pace.
-const TICKS_PER_SECOND: f64 = 60.;
+// Movement constants are distances per tick at the target arcade pace.
+const TICKS_PER_SECOND: f64 = 90.;
 const STEP: f32 = (1. / TICKS_PER_SECOND) as f32;
 
 #[derive(Clone)]
@@ -163,7 +163,7 @@ pub struct GameTimers {
 impl GameTimers {
     fn ticks_due(&mut self, elapsed: f32) -> u32 {
         // Bound catch-up after a stall or a backgrounded tab.
-        self.fractional_ticks += (f64::from(elapsed) * TICKS_PER_SECOND).clamp(0., 6.);
+        self.fractional_ticks += f64::from(elapsed).clamp(0., 0.1) * TICKS_PER_SECOND;
         let ticks = self.fractional_ticks.floor();
         self.fractional_ticks -= ticks;
         ticks as u32
@@ -662,7 +662,7 @@ mod tests {
                     update_ball_position(&mut balls, STEP);
                 }
             }
-            assert_eq!((balls[0].x, balls[0].y), (45., 45.), "{fps} FPS");
+            assert_eq!((balls[0].x, balls[0].y), (67.5, 67.5), "{fps} FPS");
         }
     }
 
@@ -670,7 +670,7 @@ mod tests {
     fn clock_keeps_partial_ticks_without_replaying_long_stalls() {
         let mut timers = GameTimers::new();
         assert_eq!(timers.ticks_due(STEP / 2.), 0);
-        assert_eq!(timers.ticks_due(30.), 6);
+        assert_eq!(timers.ticks_due(30.), 9);
         assert_eq!(timers.ticks_due(STEP / 2.), 1);
         assert_eq!(timers.ticks_due(0.), 0);
     }
