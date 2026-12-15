@@ -79,6 +79,34 @@ const PUZZLES:&[Puzzle]=&[
      JJ,R,D,RR,
        D,J,JJ
  ],hand:[JJ,R,D,RR]},
+ Puzzle{tiles:[
+       R,J,RR,
+     J,J,R,D,
+   JJ,RR,RR,D,RR,
+     D,J,RR,RR,
+       D,JJ,R
+ ],hand:[J,DD,J,RR]},
+ Puzzle{tiles:[
+       DD,D,D,
+     R,DD,JJ,D,
+   RR,JJ,DD,D,DD,
+     J,DD,JJ,R,
+       R,R,R
+ ],hand:[D,JJ,RR,D]},
+ Puzzle{tiles:[
+       D,DD,DD,
+     R,JJ,DD,D,
+   R,J,DD,D,RR,
+     J,DD,DD,DD,
+       J,DD,R
+ ],hand:[RR,DD,JJ,D]},
+ Puzzle{tiles:[
+       D,R,R,
+     R,JJ,JJ,J,
+   RR,D,DD,JJ,DD,
+     RR,D,D,DD,
+       D,RR,D
+ ],hand:[JJ,J,D,RR]},
 ];
 
 #[derive(Clone, Copy)]
@@ -353,6 +381,27 @@ mod tests {
             assert!(solves(Trek::new(i)), "island {i}");
         }
     }
+    #[test]
+    fn new_routes_reach_the_hero_offer_after_spending_all_four_cards() {
+        let routes: &[&[(usize, usize)]] = &[
+            &[(1, 16), (1, 12), (3, 8), (0, 4), (2, 1)],
+            &[(2, 18), (2, 15), (0, 10), (1, 5), (3, 1)],
+            &[(2, 16), (2, 12), (0, 7), (0, 3), (3, 0), (1, 1)],
+            &[(2, 14), (0, 10), (1, 6), (3, 2), (3, 1)],
+        ];
+        for (island, route) in (4..).zip(routes) {
+            let mut challenge = Challenge::new();
+            challenge.trek = Trek::new(island);
+            for &(card, tile) in *route {
+                challenge.travel(Input::Pick(card), &[]);
+                challenge.travel(Input::Move(tile), &[]);
+                assert_eq!(challenge.trek.pos, tile, "island {island}");
+            }
+            assert!(challenge.phase == Phase::Reveal);
+            assert!(challenge.trek.hand.iter().all(|card| card.1 == 0));
+        }
+    }
+
     #[test]
     fn dead_end_closes_the_expedition_without_a_reveal() {
         let mut c = Challenge::new();
