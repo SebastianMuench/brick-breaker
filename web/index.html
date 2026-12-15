@@ -36,6 +36,23 @@
 				register_plugin({ env }) {
 					const touch = matchMedia('(pointer: coarse)').matches;
 					env.seppong_touch_layout = () => touch;
+
+					const target = document.getElementById('glcanvas');
+					const doc = target.ownerDocument;
+					env.seppong_fullscreen_state = () => {
+						if (doc.fullscreenElement === target) return 1;
+						return doc.fullscreenEnabled && typeof target.requestFullscreen === 'function'
+							&& typeof doc.exitFullscreen === 'function' ? 0 : -1;
+					};
+					// Never let a browser exception escape into the WASM frame loop.
+					env.sapp_set_fullscreen = async (on) => {
+						try {
+							if (on && env.seppong_fullscreen_state() === 0) await target.requestFullscreen();
+							if (!on && doc.fullscreenElement === target) await doc.exitFullscreen();
+						} catch {
+							// The settings menu reads the actual browser state on the next frame.
+						}
+					};
 				},
 			});
 			load('./Seppong.wasm');

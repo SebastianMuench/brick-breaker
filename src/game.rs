@@ -363,6 +363,9 @@ impl Game {
             match self.ui.main_menu.selected_option() {
                 MenuOption::Play => self.start_level(0),
                 MenuOption::Settings => {
+                    #[cfg(target_arch = "wasm32")]
+                    self.settings.sync_fullscreen();
+                    self.ui.settings_menu.skip_disabled(&self.settings, false);
                     self.state = GameState::Settings;
                 }
                 MenuOption::ItemOverview => {
@@ -385,6 +388,8 @@ impl Game {
     }
 
     fn update_settings(&mut self, press: Option<Vec2>) {
+        #[cfg(target_arch = "wasm32")]
+        self.settings.sync_fullscreen();
         if press.is_some_and(draw::back_at) || is_key_pressed(KeyCode::Escape) {
             self.state = GameState::Menu;
             return;
@@ -394,11 +399,20 @@ impl Game {
             self.ui.settings_menu.select_next();
         }
 
-        if is_key_pressed(KeyCode::Up) {
+        let previous = is_key_pressed(KeyCode::Up);
+        if previous {
             self.ui.settings_menu.select_previous();
         }
+        self.ui
+            .settings_menu
+            .skip_disabled(&self.settings, previous);
 
         let tapped = press.and_then(draw::setting_at);
+        if matches!(tapped, Some((SettingOption::Fullscreen, _)))
+            && self.settings.fullscreen.is_none()
+        {
+            return;
+        }
         if let Some((option, action)) = tapped {
             self.ui.settings_menu.selected_option = option;
             if let draw::SettingAction::Speed(speed) = action {
@@ -423,7 +437,9 @@ impl Game {
         match selected_option {
             SettingOption::Language | SettingOption::Speed => {}
             SettingOption::Fullscreen => {
-                macroquad::window::set_fullscreen(self.settings.fullscreen);
+                if let Some(on) = self.settings.fullscreen {
+                    macroquad::window::set_fullscreen(on);
+                }
             }
             SettingOption::ItemFrequency => {
                 self.entities.recalculate_power_ups(

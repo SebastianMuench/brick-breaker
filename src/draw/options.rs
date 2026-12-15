@@ -217,6 +217,18 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings, icons: &
     let hover = setting_at(mouse_position().into()).map(|(option, _)| option);
     for (i, option) in SettingOption::ALL.into_iter().enumerate() {
         let rect = setting_row(viewport(), layout(), i);
+        if option == SettingOption::Fullscreen && settings.fullscreen.is_none() {
+            let mid = button_face(rect, PANEL, BLACK, false);
+            label(option.label(lang), rect.x + rect.w * 0.25, mid, 19, MUTED);
+            label(
+                settings.value_label(option),
+                rect.x + rect.w * 0.72,
+                mid,
+                16,
+                MUTED,
+            );
+            continue;
+        }
         let (mid, text) = menu_button(
             rect,
             option == menu.selected_option(),

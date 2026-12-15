@@ -133,7 +133,8 @@ impl GameSpeed {
 pub struct GameSettings {
     pub enabled_items: Vec<PowerUp>,
     pub language: Language,
-    pub fullscreen: bool,
+    /// None when the host cannot enter fullscreen.
+    pub fullscreen: Option<bool>,
     pub speed: GameSpeed,
     pub item_frequency: ItemFrequency,
 }
@@ -143,7 +144,7 @@ impl Default for GameSettings {
         Self {
             enabled_items: POWER_UP_CATALOG.iter().map(|item| item.power_up).collect(),
             language: Language::default(),
-            fullscreen: false,
+            fullscreen: Some(false),
             speed: GameSpeed::default(),
             item_frequency: ItemFrequency::Normal,
         }
@@ -151,6 +152,19 @@ impl Default for GameSettings {
 }
 
 impl GameSettings {
+    #[cfg(target_arch = "wasm32")]
+    pub fn sync_fullscreen(&mut self) {
+        unsafe extern "C" {
+            fn seppong_fullscreen_state() -> i32;
+        }
+        // Both web hosts report the actual state, including browser exits and denials.
+        self.fullscreen = match unsafe { seppong_fullscreen_state() } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        };
+    }
+
     pub fn toggle_item(&mut self, item: PowerUp) {
         if let Some(index) = self.enabled_items.iter().position(|&i| i == item) {
             self.enabled_items.swap_remove(index);
@@ -164,13 +178,11 @@ impl GameSettings {
         match option {
             SettingOption::Speed => "", // The selector draws emotes.
             SettingOption::Language => lang.pick("Deutsch", "English"),
-            SettingOption::Fullscreen => {
-                if self.fullscreen {
-                    lang.pick("AN", "ON")
-                } else {
-                    lang.pick("AUS", "OFF")
-                }
-            }
+            SettingOption::Fullscreen => match self.fullscreen {
+                Some(true) => lang.pick("AN", "ON"),
+                Some(false) => lang.pick("AUS", "OFF"),
+                None => lang.pick("Nicht verfügbar", "Unavailable"),
+            },
             SettingOption::ItemFrequency => self.item_frequency.label(lang),
         }
     }
@@ -179,7 +191,7 @@ impl GameSettings {
         match option {
             SettingOption::Speed => self.speed = self.speed.cycle(1),
             SettingOption::Language => self.language.toggle(),
-            SettingOption::Fullscreen => self.fullscreen = !self.fullscreen,
+            SettingOption::Fullscreen => self.fullscreen = self.fullscreen.map(|on| !on),
             SettingOption::ItemFrequency => {
                 self.item_frequency = self.item_frequency.next();
             }
@@ -190,7 +202,7 @@ impl GameSettings {
         match option {
             SettingOption::Speed => self.speed = self.speed.cycle(-1),
             SettingOption::Language => self.language.toggle(),
-            SettingOption::Fullscreen => self.fullscreen = !self.fullscreen,
+            SettingOption::Fullscreen => self.fullscreen = self.fullscreen.map(|on| !on),
             SettingOption::ItemFrequency => {
                 self.item_frequency = self.item_frequency.previous();
             }
@@ -216,6 +228,16 @@ impl SettingsMenuState {
         self.selected_option
     }
 
+    pub fn skip_disabled(&mut self, settings: &GameSettings, previous: bool) {
+        if self.selected_option == SettingOption::Fullscreen && settings.fullscreen.is_none() {
+            if previous {
+                self.select_previous();
+            } else {
+                self.select_next();
+            }
+        }
+    }
+
     pub fn select_next(&mut self) {
         self.selected_option = self.selected_option.next();
     }
@@ -228,6 +250,32 @@ impl SettingsMenuState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unavailable_fullscreen_stays_disabled_in_both_directions() {
+        let mut settings = GameSettings {
+            fullscreen: None,
+            ..Default::default()
+        };
+        let mut menu = SettingsMenuState::default();
+        menu.skip_disabled(&settings, false);
+        assert!(menu.selected_option() == SettingOption::ItemFrequency);
+        menu.select_previous();
+        menu.skip_disabled(&settings, true);
+        assert!(menu.selected_option() == SettingOption::Language);
+        settings.select_next_value(SettingOption::Fullscreen);
+        assert_eq!(settings.fullscreen, None);
+        assert_eq!(
+            settings.value_label(SettingOption::Fullscreen),
+            "Nicht verfügbar"
+        );
+        settings.select_next_value(SettingOption::Language);
+        settings.select_previous_value(SettingOption::Fullscreen);
+        assert_eq!(
+            settings.value_label(SettingOption::Fullscreen),
+            "Unavailable"
+        );
+    }
 
     #[test]
     fn speed_defaults_to_normal_and_wraps_in_both_directions() {
