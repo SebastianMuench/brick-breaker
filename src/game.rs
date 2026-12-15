@@ -5,8 +5,9 @@ use crate::{
     },
     input::PlayerControls,
     levels::Grid,
-    menu::{MenuOption, PauseAction, ResultAction, UiState},
-    settings::{GameSettings, SettingOption},
+    menu::{PauseAction, ResultAction, UiState},
+    screens::{self, Action},
+    settings::GameSettings,
     state::GameState::{self, Menu},
     world::{RoundOutcome, STEP, World},
 };
@@ -79,9 +80,6 @@ impl Game {
                 let outcome = self.world.resolve_minigame(session, result);
                 self.apply_outcome(outcome);
             }
-            GameState::Menu => self.update_main_menu(press),
-            GameState::ItemOverview => self.update_item_overview(press),
-            GameState::Settings => self.update_settings(press),
             GameState::Playing => {
                 if is_key_pressed(KeyCode::P)
                     || is_key_pressed(KeyCode::Escape)
@@ -108,200 +106,31 @@ impl Game {
                     }
                 }
             }
-            GameState::Pause(selected) => {
-                let action = if is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape) {
-                    Some(PauseAction::Resume)
-                } else if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
-                    Some(selected)
-                } else {
-                    press.and_then(draw::pause_at)
-                };
-                match action {
-                    Some(PauseAction::Resume) => self.state = GameState::Playing,
-                    Some(PauseAction::Restart) => self.start_level(self.world.entities.level),
-                    Some(PauseAction::Menu) => self.return_to_menu(),
-                    None if is_key_pressed(KeyCode::Down) => {
-                        self.state = GameState::Pause(selected.offset(1))
-                    }
-                    None if is_key_pressed(KeyCode::Up) => {
-                        self.state = GameState::Pause(selected.offset(-1))
-                    }
-                    None => {}
-                }
-            }
-            GameState::LevelCleared => {
-                if press.is_some() || is_key_pressed(KeyCode::Space) {
-                    self.start_level(self.world.entities.level + 1);
-                }
-            }
-            GameState::GameOver | GameState::GameWon => {
-                if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::Down) {
-                    self.ui.result.toggle();
-                }
-                let action = if is_key_pressed(KeyCode::Escape) {
-                    Some(ResultAction::Menu)
-                } else if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
-                    Some(self.ui.result)
-                } else {
-                    press.and_then(draw::result::action_at)
-                };
-                match action {
-                    Some(ResultAction::Menu) => self.return_to_menu(),
-                    Some(ResultAction::Play) => {
-                        self.start_level(if matches!(self.state, GameState::GameWon) {
-                            0
-                        } else {
-                            self.world.entities.level
-                        });
-                    }
-                    None => {}
-                }
-            }
-        }
-    }
-
-    fn return_to_menu(&mut self) {
-        self.state = Menu;
-        self.ui.main_menu.selected_option = MenuOption::Play;
-    }
-
-    fn update_main_menu(&mut self, press: Option<Vec2>) {
-        let tapped = press.and_then(draw::menu_at);
-        if let Some(option) = tapped {
-            self.ui.main_menu.selected_option = option;
-        }
-        if tapped.is_some() || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
-            match self.ui.main_menu.selected_option() {
-                MenuOption::Play => self.start_level(0),
-                MenuOption::Settings => {
-                    #[cfg(target_arch = "wasm32")]
-                    self.settings.sync_fullscreen();
-                    self.ui.settings_menu.skip_disabled(&self.settings, false);
-                    self.state = GameState::Settings;
-                }
-                MenuOption::ItemOverview => {
-                    self.state = GameState::ItemOverview;
-                }
-                #[cfg(not(target_arch = "wasm32"))]
-                MenuOption::Exit => {
-                    std::process::exit(0);
-                }
-            }
-        }
-
-        if is_key_pressed(KeyCode::Down) {
-            self.ui.main_menu.select_next();
-        }
-
-        if is_key_pressed(KeyCode::Up) {
-            self.ui.main_menu.select_previous();
-        }
-    }
-
-    fn update_settings(&mut self, press: Option<Vec2>) {
-        #[cfg(target_arch = "wasm32")]
-        self.settings.sync_fullscreen();
-        if press.is_some_and(draw::back_at) || is_key_pressed(KeyCode::Escape) {
-            self.state = GameState::Menu;
-            return;
-        }
-
-        if is_key_pressed(KeyCode::Down) {
-            self.ui.settings_menu.select_next();
-        }
-
-        let previous = is_key_pressed(KeyCode::Up);
-        if previous {
-            self.ui.settings_menu.select_previous();
-        }
-        self.ui
-            .settings_menu
-            .skip_disabled(&self.settings, previous);
-
-        let tapped = press.and_then(draw::setting_at);
-        if matches!(tapped, Some((SettingOption::Fullscreen, _)))
-            && self.settings.fullscreen.is_none()
-        {
-            return;
-        }
-        if let Some((option, action)) = tapped {
-            self.ui.settings_menu.selected_option = option;
-            if let draw::SettingAction::Speed(speed) = action {
-                self.settings.speed = speed;
-                return;
-            }
-        }
-        let selected_option = self.ui.settings_menu.selected_option();
-        let select_previous = is_key_pressed(KeyCode::Left)
-            || matches!(tapped, Some((_, draw::SettingAction::Previous)));
-        let select_next =
-            tapped.is_some() || is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Enter);
-
-        if select_previous {
-            self.settings.select_previous_value(selected_option);
-        } else if select_next {
-            self.settings.select_next_value(selected_option);
-        } else {
-            return;
-        }
-
-        match selected_option {
-            SettingOption::Language | SettingOption::Speed => {}
-            SettingOption::Fullscreen => {
-                if let Some(on) = self.settings.fullscreen {
-                    macroquad::window::set_fullscreen(on);
-                }
-            }
-            SettingOption::ItemFrequency => {
-                self.world.entities.recalculate_power_ups(
-                    self.settings.item_frequency.drop_chance(),
-                    &self.settings.enabled_items,
+            state => {
+                let action = screens::update(
+                    state,
+                    &mut self.ui,
+                    &mut self.settings,
+                    self.world.entities.level,
+                    press,
                 );
+                self.apply_action(action);
             }
         }
     }
 
-    fn update_item_overview(&mut self, press: Option<Vec2>) {
-        if press.is_some_and(draw::back_at) || is_key_pressed(KeyCode::Escape) {
-            self.state = GameState::Menu;
-            return;
-        }
-
-        let page = if is_key_pressed(KeyCode::PageUp) {
-            Some(-1)
-        } else if is_key_pressed(KeyCode::PageDown) {
-            Some(1)
-        } else {
-            press.and_then(draw::page_at)
-        };
-        if let Some(delta) = page {
-            self.ui.gallery.change_page(delta);
-            return;
-        }
-
-        let tapped = press.and_then(|point| draw::item_at(&self.ui.gallery, point));
-        if let Some(index) = tapped {
-            self.ui.gallery.selected_index = index;
-        }
-        if tapped.is_some() || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
-            self.settings
-                .toggle_item(self.ui.gallery.selected_item().power_up);
-        }
-
-        if is_key_pressed(KeyCode::Left) {
-            self.ui.gallery.move_left();
-        }
-
-        if is_key_pressed(KeyCode::Right) {
-            self.ui.gallery.move_right();
-        }
-
-        if is_key_pressed(KeyCode::Up) {
-            self.ui.gallery.move_up();
-        }
-
-        if is_key_pressed(KeyCode::Down) {
-            self.ui.gallery.move_down();
+    fn apply_action(&mut self, action: Action) {
+        match action {
+            Action::Stay => {}
+            Action::Show(state) => self.state = state,
+            Action::StartLevel(level) => self.start_level(level),
+            Action::Fullscreen(on) => macroquad::window::set_fullscreen(on),
+            Action::RefreshDrops => self.world.entities.recalculate_power_ups(
+                self.settings.item_frequency.drop_chance(),
+                &self.settings.enabled_items,
+            ),
+            #[cfg(not(target_arch = "wasm32"))]
+            Action::Exit => std::process::exit(0),
         }
     }
 

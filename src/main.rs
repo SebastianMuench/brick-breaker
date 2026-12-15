@@ -12,6 +12,7 @@ mod levels;
 mod menu;
 mod minigames;
 mod power_ups;
+mod screens;
 mod settings;
 mod state;
 mod system;
