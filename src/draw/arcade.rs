@@ -179,12 +179,16 @@ pub(super) fn pixels(rows: &[u8; 7], x: f32, y: f32, unit: f32, color: Color) {
 }
 
 pub(super) fn pixel_title(title: &str, y: f32, unit: f32) {
+    pixel_title_at(title, 0., y, unit);
+}
+
+pub(super) fn pixel_title_at(title: &str, center: f32, y: f32, unit: f32) {
     let width = title
         .chars()
         .map(|b| if b == ' ' { 2 } else { 6 })
         .sum::<i32>()
         - 1;
-    let mut x = -(width as f32) * unit / 2.;
+    let mut x = center - (width as f32) * unit / 2.;
     let mut colors = (ARCADE_GOLD, AMBER);
     for letter in title.chars() {
         let glyph = match letter {
@@ -193,6 +197,9 @@ pub(super) fn pixel_title(title: &str, y: f32, unit: f32) {
                 x += 2. * unit;
                 continue;
             }
+            '\'' => [4, 4, 8, 0, 0, 0, 0],
+            'J' => [7, 2, 2, 2, 2, 18, 12],
+            '4' => [2, 6, 10, 18, 31, 2, 2],
             '1' => [4, 12, 20, 4, 4, 4, 31],
             '2' => [14, 17, 1, 2, 4, 8, 31],
             '3' => [30, 1, 1, 14, 1, 1, 30],

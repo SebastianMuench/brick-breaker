@@ -1,5 +1,6 @@
 pub mod expedition;
 pub mod pirates;
+pub mod seppong;
 
 use crate::{draw, game::Game, power_ups::heroes::Hero};
 use macroquad::prelude::*;
@@ -13,6 +14,7 @@ pub enum ChallengeOutcome {
 
 /// A challenge may grant several rewards before it finishes.
 pub enum Reward {
+    FreeHit,
     Hero(Hero),
     Wish(usize),
     Kraken { row: usize, columns: usize },
@@ -20,6 +22,7 @@ pub enum Reward {
 
 #[derive(Clone, Copy)]
 pub enum Minigame {
+    Seppong(seppong::Challenge),
     Pirates(pirates::Challenge),
     Expedition(expedition::Challenge),
 }
@@ -31,6 +34,17 @@ impl Minigame {
 
     pub fn advance(&mut self, game: &mut Game, press: Option<Vec2>, dt: f32) -> ChallengeOutcome {
         match self {
+            Self::Seppong(c) => {
+                if c.phase == seppong::Phase::Reward {
+                    game.effects.advance(dt);
+                }
+                c.advance(
+                    &mut game.world,
+                    draw::seppong::input(),
+                    dt,
+                    game.settings.speed,
+                )
+            }
             Self::Expedition(c) => {
                 let input = draw::expedition::input(c, game, press);
                 c.advance(&mut game.world, &game.settings.enabled_items, input, dt)
@@ -46,6 +60,7 @@ impl Minigame {
 
     pub fn draw(self, game: &Game) {
         match self {
+            Self::Seppong(c) => draw::seppong::draw(game, c),
             Self::Expedition(c) => draw::expedition::draw(game, c),
             Self::Pirates(challenge) => draw::pirates::draw(game, challenge),
         }

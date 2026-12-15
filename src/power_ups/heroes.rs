@@ -22,7 +22,12 @@ fn regular(items: &[PowerUp]) -> Vec<PowerUp> {
     items
         .iter()
         .copied()
-        .filter(|p| !matches!(p, PowerUp::ElDorado | PowerUp::VerraeterAnBord))
+        .filter(|p| {
+            !matches!(
+                p,
+                PowerUp::ElDorado | PowerUp::VerraeterAnBord | PowerUp::Seppong
+            )
+        })
         .collect()
 }
 
@@ -163,7 +168,11 @@ mod tests {
     #[test]
     fn offers_are_distinct_and_require_regular_items_for_gold() {
         for _ in 0..64 {
-            let [a, b, c] = Hero::offer(&[PowerUp::ElDorado, PowerUp::VerraeterAnBord]);
+            let [a, b, c] = Hero::offer(&[
+                PowerUp::ElDorado,
+                PowerUp::VerraeterAnBord,
+                PowerUp::Seppong,
+            ]);
             assert!(a != b && a != c && b != c);
             assert!(![a, b, c].contains(&Hero::Scrooge));
         }

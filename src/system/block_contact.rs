@@ -1,7 +1,7 @@
 use crate::entities::{Ball, BlockCoordinates};
 use macroquad::math::{Vec2, vec2};
 
-pub(super) struct Contact {
+pub(crate) struct Contact {
     pub time: f32,
     center: Vec2,
     normal: Vec2,
@@ -18,7 +18,7 @@ impl Contact {
 
 /// Sweep a circle against the brick. Its center can touch a flat face or
 /// a quarter circle of radius r around one of the four corners.
-pub(super) fn contact(ball: &Ball, rect: BlockCoordinates) -> Option<Contact> {
+pub(crate) fn contact(ball: &Ball, rect: BlockCoordinates) -> Option<Contact> {
     let lo = vec2(rect.x, rect.y);
     let hi = lo + vec2(rect.width, rect.height);
     let start = vec2(ball.prev_x, ball.prev_y);

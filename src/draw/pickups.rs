@@ -22,6 +22,7 @@ pub fn draw(
         Display::Falling { tint } => tint,
     };
     match kind {
+        PowerUp::Seppong => super::seppong::cabinet(texture, center, height, time, tint),
         PowerUp::PartyBox if !matches!(display, Display::Gallery { lit: false }) => {
             super::partybox::draw_speaker(texture, center, height, time);
         }

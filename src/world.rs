@@ -169,6 +169,19 @@ impl World {
 
     pub fn apply_reward(&mut self, reward: Reward) {
         match reward {
+            Reward::FreeHit => {
+                let targets: Vec<_> = crate::power_ups::heroes::targets(&self.entities).collect();
+                let count = targets.len();
+                if count > 0 {
+                    let i = targets[macroquad::rand::gen_range(0, count)];
+                    damage_block(
+                        &mut self.entities,
+                        i / crate::BLOCKS_W,
+                        i % crate::BLOCKS_W,
+                        false,
+                    );
+                }
+            }
             Reward::Hero(hero) => hero.apply(&mut self.entities, self.timers.now),
             Reward::Wish(index) => self.entities.wish(index),
             Reward::Kraken { row, columns } => {

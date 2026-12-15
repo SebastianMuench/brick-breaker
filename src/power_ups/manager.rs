@@ -89,6 +89,11 @@ impl ActiveEffects {
         power_up: PowerUp,
     ) -> Option<Minigame> {
         match power_up {
+            PowerUp::Seppong => {
+                return Some(Minigame::Seppong(
+                    crate::minigames::seppong::Challenge::new(),
+                ));
+            }
             PowerUp::VerraeterAnBord => return Some(Minigame::pirates()),
             PowerUp::ExtraBall => entities.balls.push(Ball::new()),
             PowerUp::PaddleExpand => {
@@ -197,12 +202,12 @@ mod tests {
 
     #[test]
     fn simultaneous_boxes_allow_other_items_to_apply_in_order() {
-        for expedition_first in [true, false] {
-            let (first, last) = if expedition_first {
-                (PowerUp::ElDorado, PowerUp::VerraeterAnBord)
-            } else {
-                (PowerUp::VerraeterAnBord, PowerUp::ElDorado)
-            };
+        use PowerUp::{ElDorado, Seppong, VerraeterAnBord};
+        for [first, second, last] in [
+            [ElDorado, Seppong, VerraeterAnBord],
+            [VerraeterAnBord, Seppong, ElDorado],
+            [Seppong, ElDorado, VerraeterAnBord],
+        ] {
             let mut entities = GameEntities::new(0, 0, &[]);
             let mut active = ActiveEffects::default();
             let hitbox = entities.player.hitbox();
@@ -212,6 +217,7 @@ mod tests {
                 PowerUp::Sauna,
                 PowerUp::ExtraBall,
                 PowerUp::FireBall,
+                second,
                 last,
             ];
             for power_up in pickups {
@@ -227,11 +233,10 @@ mod tests {
             }
             let settings = GameSettings::default();
             assert!(matches!(
-                (
-                    expedition_first,
-                    active.collect(&mut entities, &settings, 2.)
-                ),
-                (false, Some(Minigame::Pirates(_))) | (true, Some(Minigame::Expedition(_)))
+                (first, active.collect(&mut entities, &settings, 2.)),
+                (VerraeterAnBord, Some(Minigame::Pirates(_)))
+                    | (ElDorado, Some(Minigame::Expedition(_)))
+                    | (Seppong, Some(Minigame::Seppong(_)))
             ));
             let collected: Vec<_> = entities
                 .events

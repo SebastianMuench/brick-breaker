@@ -123,12 +123,16 @@ pub fn update_lava_lamp(entities: &mut GameEntities, dt: f32, fountain: bool) {
 }
 
 pub fn destroy_block(entities: &mut GameEntities, row: usize, column: usize) {
+    damage_block(entities, row, column, true);
+}
+
+pub(crate) fn damage_block(entities: &mut GameEntities, row: usize, column: usize, piercing: bool) {
     let block = &mut entities.blocks[row][column];
     if block.hits_left > 0 {
         hit_block(
             block,
             entities.grid.block_rect(column, row),
-            true,
+            piercing,
             &mut entities.events,
             &mut entities.falling_power_ups,
             &mut entities.heroes,
@@ -227,7 +231,7 @@ pub fn handle_top_collision(entities: &mut GameEntities) {
     }
 }
 
-fn calculate_paddle_bounce_velocity(
+pub(crate) fn calculate_paddle_bounce_velocity(
     ball_velocity_x: f32,
     ball_velocity_y: f32,
     paddle_velocity_x: f32,

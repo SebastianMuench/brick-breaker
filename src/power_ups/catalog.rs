@@ -180,6 +180,14 @@ catalog! {
         centered: true,
         weight: 1,
     },
+    Seppong {
+        name: Localized("Seppong-Automat", "Seppong Arcade"),
+        description: Localized("Spiele Seppong in Seppong! Jeder zerstörte Stein bringt einen Gratistreffer.", "Play Seppong inside Seppong! Each brick you break earns a free hit."),
+        icon: Icon::Pixel("assets/seppong-arcade.png"),
+        size: (42., 56.),
+        centered: true,
+        weight: 1,
+    },
 }
 impl PowerUp {
     pub fn info(self) -> &'static ItemInfo {
