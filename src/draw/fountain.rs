@@ -7,9 +7,9 @@ pub fn draw_beer_fountain(game: &Game, tint: Color) {
     let remaining = game.active.beer_fountain_end_time - game.timers.now;
     let t = (BEER_FOUNTAIN_DURATION_SECONDS - remaining).max(0.) as f32;
     let x = jet.x + jet.width / 2.;
-    // Skip the cap in yachter-upright.png, retaining the original bottle scale.
+    // Crop the cap at the neck of each sprite, keeping the base in place.
     let texture = &game.textures.upright_beer_bottle;
-    let cap = 132.;
+    let cap = if crate::touch_layout() { 14. } else { 132. };
     let rim = bottle.y + bottle.height * cap / texture.height();
     let base = rim + 1.;
     let shade = |r, g, b| {

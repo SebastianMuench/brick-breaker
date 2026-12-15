@@ -99,21 +99,29 @@ pub struct GameTextures {
 
 impl GameTextures {
     pub async fn load() -> Self {
-        let image = load_image("assets/yachter.png").await.unwrap();
-        let paddle = Texture2D::from_image(&image);
-        let paddle_outline = crate::touch_layout().then(|| {
-            // A small alpha mask keeps the rim crisp without a second asset.
-            let (w, h) = (192, 68);
-            let mut mask = vec![255; w * h * 4];
-            for y in 0..h {
-                for x in 0..w {
-                    let source = (y * image.height() / h) * image.width() + x * image.width() / w;
-                    mask[(y * w + x) * 4 + 3] = image.bytes[source * 4 + 3];
-                }
+        let (paddle, paddle_outline, upright_beer_bottle) = if crate::touch_layout() {
+            // Derive the rim and fountain from the same small sprite on phones.
+            let mut image = load_image("assets/yachter-mobile.png").await.unwrap();
+            let paddle = Texture2D::from_image(&image);
+            let source = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(
+                image.width() as u32,
+                image.height() as u32,
+                image.bytes.as_slice(),
+            )
+            .unwrap();
+            let upright = image::imageops::rotate270(&source);
+            let bottle = Texture2D::from_rgba8(image.height, image.width, &upright);
+            for pixel in image.get_image_data_mut() {
+                pixel[..3].fill(255);
             }
-            Texture2D::from_rgba8(w as u16, h as u16, &mask)
-        });
-        drop(image);
+            (paddle, Some(Texture2D::from_image(&image)), bottle)
+        } else {
+            (
+                load_texture("assets/yachter.png").await.unwrap(),
+                None,
+                load_texture("assets/yachter-upright.png").await.unwrap(),
+            )
+        };
         let portraits = load_texture("assets/expedition-heroes.png").await.unwrap();
         portraits.set_filter(macroquad::texture::FilterMode::Nearest);
         let (pirates, box_art) = draw::pirates::Art::load().await;
@@ -140,7 +148,7 @@ impl GameTextures {
                 load_texture("assets/fireball-beercap-3.png").await.unwrap(),
                 load_texture("assets/fireball-beercap-4.png").await.unwrap(),
             ],
-            upright_beer_bottle: load_texture("assets/yachter-upright.png").await.unwrap(),
+            upright_beer_bottle,
             toast_sheet: load_texture("assets/yachter-toast.png").await.unwrap(),
             kenner_puppet,
             charcoal_block_sheet: load_texture("assets/charcoal-block-sheet.png")

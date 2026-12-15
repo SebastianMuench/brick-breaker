@@ -404,6 +404,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mobile_sprite_matches_the_paddle_hitbox_within_one_pixel() {
+        let sprite = image::load_from_memory(include_bytes!("../assets/yachter-mobile.png"))
+            .unwrap()
+            .into_rgba8();
+        let mut paddle = Paddle::mobile();
+        paddle.x = 0.;
+        paddle.y = 0.;
+        paddle.width = sprite.width() as f32;
+        paddle.height = sprite.height() as f32;
+        let hit = paddle.hitbox();
+        let (mut left, mut top, mut right, mut bottom) = (sprite.width(), sprite.height(), 0, 0);
+        for (x, y, pixel) in sprite.enumerate_pixels() {
+            if pixel[3] >= 128 {
+                left = left.min(x);
+                top = top.min(y);
+                right = right.max(x + 1);
+                bottom = bottom.max(y + 1);
+            }
+        }
+        assert!((hit.x - left as f32).abs() <= 1.);
+        assert!((hit.y - top as f32).abs() <= 1.);
+        assert!((hit.x + hit.width - right as f32).abs() <= 1.);
+        assert!((hit.y + hit.height - bottom as f32).abs() <= 1.);
+    }
+
+    #[test]
     fn mobile_paddle_stays_on_screen_after_rotation_and_expansion() {
         let mut player = Paddle::mobile();
         player
