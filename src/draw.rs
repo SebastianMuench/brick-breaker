@@ -17,6 +17,7 @@ pub mod pirates;
 mod pool;
 pub mod result;
 mod sauna;
+mod spider_pig;
 mod toast;
 mod ui;
 

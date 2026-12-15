@@ -150,6 +150,9 @@ pub fn draw_game(game: &Game) {
         super::beamer::draw_beamer(game);
     }
 
+    if let Some(pig) = &game.world.active.spider_pig {
+        super::spider_pig::draw(game, pig, aspect);
+    }
     game.effects.draw(false);
     // Keep the cap round even when the board is wider than it is tall.
     super::sauna::drops(sauna, aspect);

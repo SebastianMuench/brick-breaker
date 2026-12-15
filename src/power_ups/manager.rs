@@ -23,6 +23,7 @@ pub struct ActiveEffects {
     pub toast: Option<Toast>,
     pub pool: Option<Pool>,
     pub beamer_remaining: f32,
+    pub spider_pig: Option<super::spider_pig::SpiderPig>,
     pub sauna: super::sauna::Sauna,
     pub partybox: Option<PartyBox>,
 }
@@ -119,6 +120,7 @@ impl ActiveEffects {
             ),
             PowerUp::Kenner => self.kenner = Some(Default::default()),
             PowerUp::Beamer => self.beamer_remaining = 12.,
+            PowerUp::PinkDonut => self.spider_pig = Some(Default::default()),
             PowerUp::Sauna => self.sauna.activate(),
             PowerUp::Pool => activate_modifier(&mut self.pool),
             PowerUp::PartyBox => activate_modifier(&mut self.partybox),
@@ -138,6 +140,11 @@ impl ActiveEffects {
         now: f64,
         dt: f32,
     ) {
+        if let Some(pig) = &mut self.spider_pig
+            && pig.advance(entities, dt)
+        {
+            self.spider_pig = None;
+        }
         self.beamer_remaining = (self.beamer_remaining - dt).max(0.);
         entities.player.update_paddle_effects(now);
         if now > self.rainbow_mode_end_time {
@@ -201,6 +208,7 @@ mod tests {
             let hitbox = entities.player.hitbox();
             let pickups = [
                 first,
+                PowerUp::PinkDonut,
                 PowerUp::Sauna,
                 PowerUp::ExtraBall,
                 PowerUp::FireBall,
@@ -234,6 +242,7 @@ mod tests {
                 })
                 .collect();
             assert_eq!(collected, pickups);
+            assert!(active.spider_pig.is_some());
             assert_eq!(entities.balls.len(), 2);
             assert!(active.sauna.active());
             assert!(

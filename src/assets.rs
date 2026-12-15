@@ -14,6 +14,7 @@ pub struct GameTextures {
     pub paddle: Texture2D,
     pub paddle_outline: Option<Texture2D>,
     pub block: Texture2D,
+    pub spider_pig: Texture2D,
     pub ball: Texture2D,
     pub pickups: PickupTextures,
     pub fire_ball_effects: [Texture2D; FIRE_BALL_FRAMES],
@@ -65,6 +66,7 @@ impl GameTextures {
             rooms: draw::background::Rooms::load().await,
             paddle,
             paddle_outline,
+            spider_pig: load_texture("assets/spider-pig.png").await.unwrap(),
             block: load_texture("assets/block.png").await.unwrap(),
             ball: load_texture("assets/bottle-cap.png").await.unwrap(),
             fire_ball_effects: [

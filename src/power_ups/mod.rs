@@ -7,6 +7,7 @@ mod manager;
 pub mod partybox;
 pub mod pool;
 pub mod sauna;
+pub mod spider_pig;
 pub mod toast;
 
 pub use catalog::{ItemInfo, POWER_UP_CATALOG, PickupTextures, PowerUp};

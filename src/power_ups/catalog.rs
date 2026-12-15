@@ -172,6 +172,14 @@ catalog! {
         centered: true,
         weight: 1,
     },
+    PinkDonut {
+        name: Localized("Rosa Donut", "Pink Donut"),
+        description: Localized("Spider-Schwein zieht 12 Sekunden lang mit seinen Netzen Steine zur Decke.", "Spider-Pig webs random bricks and pulls them to the ceiling for 12 seconds."),
+        icon: Icon::Image("assets/pink-donut.png"),
+        size: (36., 35.),
+        centered: true,
+        weight: 1,
+    },
 }
 impl PowerUp {
     pub fn info(self) -> &'static ItemInfo {
@@ -205,6 +213,7 @@ fn mobile_icon(kind: PowerUp, image: &Image) -> Option<image::RgbaImage> {
     let edge = match kind {
         PowerUp::FireBall => return Some(fireball_icon(&source)),
         PowerUp::ExtraBall => 52,
+        PowerUp::PinkDonut => 36,
         PowerUp::PaddleExpand => 65,
         PowerUp::StickyPaddle => 68,
         PowerUp::Grill => 62,
