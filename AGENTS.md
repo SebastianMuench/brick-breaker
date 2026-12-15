@@ -18,7 +18,9 @@ See [Adding a power-up](README.md#adding-a-power-up) for the workflow.
   controls which enabled item drops after the frequency check succeeds.
 - Handle collection in `ActiveEffects::activate` in `src/power_ups/manager.rs`.
   Give complex effects their own module under `src/power_ups/`. Use the level
-  clock or gameplay delta for durations so pauses and minigames freeze them.
+  clock (`timers.now`) or `effect_dt` for timed bonuses so they pause during
+  minigames and scale with PartyBox slowdown. PartyBox waves and the ball's
+  own slowdown countdown use the unscaled gameplay step (`STEP`).
 - Share custom icon animations between falling items and gallery cards via
   `src/draw/pickups.rs`. Use the gallery's visible range for drawing and hit
   testing so the last page works with any number of items.
@@ -45,6 +47,18 @@ Add focused tests for changed behavior, especially effect expiry, simultaneous
 pickups, and round completion after a minigame reward. For UI changes, check
 keyboard and pointer controls in landscape and portrait layouts. For gallery
 changes, test navigation across pages and toggling a card on the last page.
+
+- Add levels to both `LAYOUTS` and `PORTRAIT` in `src/levels.rs`. Check that
+  required hits increase on each grid and only the final clear wins the game.
+- For each El Dorado island, test a winning sequence of card and tile choices
+  through `Challenge::travel` and verify that it reaches `Phase::Reveal`.
+
+## WebAssembly Integration
+
+Keep browser imports in `web/index.html` and the website's
+`../website/public/games/pong/index.html` compatible with the same WASM build.
+The website has its own loader and fullscreen target. Preserve those when
+porting changes. See `../website/AGENTS.md` for website updates.
 
 ## Build, Test, and Development Commands
 
@@ -82,3 +96,15 @@ When requesting generated assets, describe the subject, orientation, scale,
 palette, and gameplay purpose. Example: “pixel-art beer bottle paddle, side
 view, amber glass, cream-and-gold label, transparent background, matching
 `assets/yachter.png`.”
+
+## Mobile Artwork and Previews
+
+- Judge sprites at gameplay size in portrait and landscape. Use
+  `assets/yachter-mobile.png` as a reference for contrast and simplified
+  lettering. Preserve transparent margins that align artwork with hitboxes.
+- The mobile paddle also supplies the menu bottle, outline and upright Beer
+  Fountain bottle. Check the cap crop in `src/draw/fountain.rs` and run the
+  sprite bounds test after changing the artwork.
+- For visual comparisons, capture matching before and after screenshots.
+  Open the comparison in Chromium for review when a desktop is available.
+  This terminal cannot display inline image previews.
