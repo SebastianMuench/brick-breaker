@@ -129,6 +129,7 @@ impl Trek {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Phase {
     Travel,
+    Rules,
     Lost,
     Reveal,
     Chosen,
@@ -146,6 +147,7 @@ pub struct Challenge {
 #[derive(Clone, Copy)]
 pub enum Input {
     None,
+    Rules,
     Horizontal(i32),
     Vertical(i32),
     Pick(usize),
@@ -192,6 +194,12 @@ impl Challenge {
             .or_else(|| (0..19).find(|&i| self.trek.legal(self.focus, i)))
     }
     fn travel(&mut self, input: Input, items: &[crate::entities::PowerUp]) {
+        if self.phase == Phase::Rules {
+            if matches!(input, Input::Rules | Input::Confirm) {
+                self.enter(Phase::Travel);
+            }
+            return;
+        }
         let mut focus = self.focus;
         let to = match input {
             Input::Horizontal(d) => {
@@ -214,6 +222,10 @@ impl Challenge {
             }
             Input::Move(i) => Some(i),
             Input::Confirm => self.selected_tile(),
+            Input::Rules => {
+                self.enter(Phase::Rules);
+                return;
+            }
             Input::None => return,
         };
         self.focus = focus;
@@ -239,7 +251,7 @@ impl Challenge {
     pub fn advance(&mut self, game: &mut Game, input: Input, dt: f32) -> bool {
         self.age += dt;
         match self.phase {
-            Phase::Travel => self.travel(input, &game.settings.enabled_items),
+            Phase::Travel | Phase::Rules => self.travel(input, &game.settings.enabled_items),
             Phase::Lost => return self.age >= 1.2,
             Phase::Reveal if self.age >= 0.65 => match input {
                 Input::Horizontal(d) => self.focus = (self.focus as i32 + d).rem_euclid(3) as usize,
@@ -314,6 +326,27 @@ mod tests {
             })
         })
     }
+    #[test]
+    fn rules_preserve_the_current_move_without_spending_points() {
+        let mut c = Challenge::new();
+        c.trek = Trek::new(0);
+        c.travel(Input::Pick(0), &[]);
+        c.travel(Input::Move(13), &[]);
+        c.destination = Some(8);
+        let hand = c.trek.hand;
+        c.travel(Input::Rules, &[]);
+        assert!(c.phase == Phase::Rules);
+        c.travel(Input::Horizontal(1), &[]);
+        c.travel(Input::Move(8), &[]);
+        c.travel(Input::Confirm, &[]);
+        assert!(c.phase == Phase::Travel);
+        assert_eq!(c.trek.pos, 13);
+        assert_eq!(c.trek.hand, hand);
+        assert_eq!(c.trek.active, Some(0));
+        assert_eq!(c.focus, 0);
+        assert_eq!(c.destination, Some(8));
+    }
+
     #[test]
     fn every_island_has_a_route() {
         for i in 0..PUZZLES.len() {

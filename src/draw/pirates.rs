@@ -39,7 +39,7 @@ fn portrait(i: usize) -> Rect {
         let gap = if layout() == Layout::Wide { 49. } else { 5. };
         return Rect::new(
             if i == 0 { -w - gap } else { gap },
-            -h / 2. + if layout() == Layout::Wide { 5. } else { 9. },
+            -h / 2. + if layout() == Layout::Wide { 5. } else { 29. },
             w,
             h,
         );
@@ -155,7 +155,7 @@ pub fn draw(game: &Game, c: Challenge) {
         label(
             lang.pick("VERRÄTER AN BORD!", "TRAITOR ON BOARD!"),
             0.,
-            if mobile { -206. } else { -186. },
+            if mobile { -227. } else { -186. },
             20,
             CORAL,
         );
@@ -166,7 +166,7 @@ pub fn draw(game: &Game, c: Challenge) {
         if wide {
             -120.
         } else if mobile {
-            -171.
+            -199.
         } else {
             -140.
         },
@@ -210,17 +210,33 @@ pub fn draw(game: &Game, c: Challenge) {
         0.
     };
     let start = if mobile && !wide {
-        vec2(0., -138.)
+        vec2(0., -139.)
     } else {
         vec2(0., 6.)
     };
-    let pos = start.lerp(vec2(portrait(c.selected).center().x, 36.), slide);
-    let width = if mobile && !wide { 30. } else { 82. };
-    sprite(&art.plank, pos, width + (47. - width) * slide);
+    let chosen = portrait(c.selected);
+    // Land on the outer shoulder so the face and role stay visible.
+    let target = if mobile {
+        let x = if c.selected == 0 {
+            chosen.x + 36.
+        } else {
+            chosen.right() - 36.
+        };
+        vec2(x, chosen.bottom() - 83.)
+    } else {
+        vec2(chosen.center().x, 36.)
+    };
+    let pos = start.lerp(target, slide);
+    let (width, landed) = match layout() {
+        Layout::Portrait => (65., 65.),
+        Layout::Wide => (92., 65.),
+        Layout::Desktop => (82., 47.),
+    };
+    sprite(&art.plank, pos, width + (landed - width) * slide);
     let y = if wide {
         133.
     } else if mobile {
-        186.
+        197.
     } else {
         168.
     };

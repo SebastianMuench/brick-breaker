@@ -73,9 +73,116 @@ fn brick(i: usize, g: &Game) -> Rect {
     )
 }
 
+fn rules_button() -> Rect {
+    match layout() {
+        Layout::Portrait => Rect::new(108., -239., 44., 40.),
+        Layout::Wide => Rect::new(-243., -140., 44., 40.),
+        Layout::Desktop => Rect::new(122., -236., 76., 34.),
+    }
+}
+
+fn rules(lang: Language) {
+    let wide = layout() == Layout::Wide;
+    let gap = if wide { 21. } else { 27. };
+    let top = if wide { -122. } else { -170. };
+    let size = if wide { 17 } else { 19 };
+    let w = (viewport().w - 12.).min(410.);
+    button_face(
+        Rect::new(-w / 2., top - 20., w, 40. - 2. * top),
+        PANEL,
+        INK,
+        false,
+    );
+    label(
+        lang.pick("Zum goldenen Tempel!", "Reach the golden temple!"),
+        0.,
+        top,
+        25,
+        ARCADE_GOLD,
+    );
+    let lines = lang.pick(
+        [
+            "Wähle eine Karte und dann ein",
+            "Nachbarfeld mit gleichem Symbol.",
+            "Die Zahl auf dem Feld zeigt,",
+            "wie viele Punkte der Zug kostet.",
+        ],
+        [
+            "Choose a card, then a neighboring",
+            "tile with the same symbol.",
+            "The number on the tile is the",
+            "cost of the move in card points.",
+        ],
+    );
+    for (i, line) in lines.into_iter().enumerate() {
+        label(line, 0., top + (i as f32 + 1.35) * gap, size, WHITE);
+    }
+
+    // Show one move with the same terrain symbol and colors as the board.
+    let y = if wide { 8. } else { 0. };
+    let (green, _, bits) = terrain(Terrain::Jungle, lang);
+    for (x, n, caption) in [
+        (-98., "2", lang.pick("Karte", "Card")),
+        (0., "1", lang.pick("Feld", "Tile")),
+        (98., "1", lang.pick("Übrig", "Left")),
+    ] {
+        if x == 0. {
+            draw_poly(x, y, 6, 25., 30., WHITE);
+            draw_poly(x, y, 6, 22., 30., green);
+        } else {
+            button_face(Rect::new(x - 29., y - 17., 58., 34.), PAPER, WOOD, false);
+            draw_rectangle(x - 25., y - 13., 50., 26., green);
+        }
+        symbol(vec2(x - 9., y), bits, 2., PAPER);
+        label(n, x + 9., y, 21, WHITE);
+        label(caption, x, y + 34., 16, PAPER);
+    }
+    label("-", -49., y, 25, ARCADE_GOLD);
+    label("=", 49., y, 25, ARCADE_GOLD);
+    label(
+        lang.pick(
+            "Ziehst du mit einer anderen Karte,",
+            "If you use a different card,",
+        ),
+        0.,
+        y + gap + 33.,
+        size,
+        WHITE,
+    );
+    label(
+        lang.pick(
+            "verfällt der Rest der alten Karte.",
+            "you lose the old card's points.",
+        ),
+        0.,
+        y + gap * 2. + 33.,
+        size,
+        WHITE,
+    );
+    let mid = button_face(
+        Rect::new(-98., -top - 24., 196., 34.),
+        ARCADE_GOLD,
+        WOOD,
+        false,
+    );
+    label(
+        if crate::touch_layout() {
+            lang.pick("Zum Spiel", "Back to game")
+        } else {
+            lang.pick("Zurück  [Enter]", "Back  [Enter]")
+        },
+        0.,
+        mid,
+        20,
+        INK,
+    );
+}
+
 fn tap(c: &Challenge, g: &Game, screen: Vec2) -> Input {
     let p = camera(viewport()).screen_to_world(screen);
     let index = match c.phase {
+        Phase::Rules => return Input::Confirm,
+        Phase::Travel if rules_button().contains(p) => return Input::Rules,
         Phase::Travel => {
             let board_point = board_camera().screen_to_world(screen);
             if let Some(i) = (0..CELLS.len()).find(|&i| cell(i).distance(board_point) < 32.) {
@@ -95,6 +202,7 @@ pub fn input(c: &Challenge, g: &Game, press: Option<Vec2>) -> Input {
         return tap(c, g, p);
     }
     for (key, action) in [
+        (KeyCode::H, Input::Rules),
         (KeyCode::Left, Input::Horizontal(-1)),
         (KeyCode::Right, Input::Horizontal(1)),
         (KeyCode::Up, Input::Vertical(-1)),
@@ -140,6 +248,21 @@ fn island(c: Challenge, lang: Language) {
         Layout::Desktop => pixel_title("EL DORADO", -232., 4.),
         Layout::Portrait => pixel_title("EL DORADO", -237., 4.),
         Layout::Wide => label("EL DORADO", 154., -128., 22, ARCADE_GOLD),
+    }
+    if c.phase == Phase::Travel {
+        let r = rules_button();
+        let mid = button_face(r, PAPER, WOOD, false);
+        label(
+            if crate::touch_layout() {
+                "?"
+            } else {
+                lang.pick("Hilfe H", "Help H")
+            },
+            r.center().x,
+            mid,
+            if crate::touch_layout() { 22 } else { 18 },
+            INK,
+        );
     }
     set_camera(&board_camera());
     let selected = c.selected_tile();
@@ -258,14 +381,18 @@ fn island(c: Challenge, lang: Language) {
             (0., 211.)
         };
         label(
-            lang.pick("Karte + Feld antippen", "Tap a card and a tile"),
+            lang.pick("Zum goldenen Tempel!", "Reach the golden temple!"),
             x,
             y,
             16,
-            WHITE,
+            ARCADE_GOLD,
         );
         label(
-            lang.pick("Wechsel kostet den Rest.", "Switching costs the rest."),
+            if selected.is_some() {
+                lang.pick("Markiertes Feld antippen", "Tap a highlighted tile")
+            } else {
+                lang.pick("Andere Karte wählen", "Choose another card")
+            },
             x,
             y + 19.,
             16,
@@ -284,8 +411,8 @@ fn island(c: Challenge, lang: Language) {
         );
         label(
             lang.pick(
-                "Tippe Karte + Feld. Wechsel kostet den Rest.",
-                "Tap card + tile. Switching costs the rest.",
+                "Zum Tempel! Karte und markiertes Feld wählen.",
+                "Reach the temple! Pick a card and a lit tile.",
             ),
             0.,
             226.,
@@ -607,6 +734,7 @@ pub fn draw(g: &Game, c: Challenge) {
     backdrop(true, c.age);
     match c.phase {
         Phase::Travel | Phase::Lost => island(c, lang),
+        Phase::Rules => rules(lang),
         Phase::Reveal | Phase::Chosen => heroes(g, c),
         Phase::Target => {
             let top = if crate::touch_layout() {
