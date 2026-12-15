@@ -198,6 +198,24 @@ tap a menu option. After a round, tap to continue.
 Tap settings rows to cycle values or gallery cards to toggle items. Tap
 Back to return to the main menu. Keyboard controls still work.
 
+## Updating the website
+
+Run `./scripts/sync-website.py` from the Seppong root with the website
+checked out at `../website`. You need Python 3, the Rust target
+`wasm32-unknown-unknown` and the website's npm dependencies.
+
+The script builds release WASM, copies changed game files and assets, and
+updates the loader and iframe cache keys from content hashes. It runs
+`npm run build` in the website when files change. Website-only files stay
+in place. Review both repositories before committing. The script never
+commits, pushes or deploys.
+
+Use `./scripts/sync-website.py --check` to build WASM and compare files
+without writing to the website. It exits with status 1 if a sync is needed.
+If browser imports change, update both loaders manually and preserve the
+website's loading screen and fullscreen target. Check the built game through
+the desktop 3D room and mobile Play Seppong button after syncing.
+
 ## Embedding the WebAssembly build
 
 Build with `cargo build --target wasm32-unknown-unknown --release`.
