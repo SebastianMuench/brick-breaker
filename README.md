@@ -54,11 +54,41 @@ and lasts until you close or reload the game.
 
 Tap or click a card to toggle its power-up. With a keyboard, use the arrows
 to select a card and Space or Enter to toggle it. The gallery holds nine
-cards per page. Use the on-screen arrows, Page Up or Page Down to switch
+cards per page on desktop and six on touch layouts. Use the on-screen arrows, Page Up or Page Down to switch
 pages. Moving up or down across a page boundary also changes pages. Choices last until you
 close or reload the game. Only enabled items drop, including during Grill.
 Turning every item off stops drops. Leaving one on gives it every drop
 at the usual item frequency.
+
+## Where to add gameplay
+
+- `src/game.rs` handles frame timing, screen transitions and drawing. Load
+  textures in `src/assets.rs` and keep rendering in `src/draw/`.
+- `src/screens/` handles menu, settings, gallery, pause and result controls.
+  Return an `Action` for changes that need the game or window. Controllers
+  accept a key predicate and pointer selections so tests can run headlessly.
+- `src/input.rs` converts keyboard and pointer input into `PlayerInput`.
+  Movement persists across ticks. A release is consumed by the next tick.
+- `src/world.rs` owns the current round. `World::tick` runs one fixed step
+  and returns a `RoundOutcome`. Movement and collision functions in
+  `src/system/` take the simulation data they need.
+- To test gameplay without a window, construct a `World` with a level, grid
+  and settings. Call `tick` with input, the board width divided by its height,
+  and settings. Stop on any outcome other than `Playing`.
+
+## Reacting to gameplay events
+
+`src/events.rs` defines `GameEvent`. Emit events by pushing them into
+`entities.events` in simulation order. Each tick or minigame update starts
+with an empty buffer. A brick hit emits either `BrickDamaged` or
+`BrickDestroyed`, so counting breaks only requires matching the latter.
+
+For reactions that affect gameplay, process events inside the simulation
+before resolving the round. See `ActiveEffects::collect` for pickup ordering.
+For visual or audio feedback, add a consumer alongside `Effects::on_event`
+in `Game::apply_outcome`. This runs once per simulation step, including
+when several steps occur in one rendered frame. Consumers share the events
+and leave the buffer intact.
 
 ## Adding a power-up
 
@@ -77,6 +107,28 @@ at the usual item frequency.
    activation and add its update and drawing to `src/minigames/mod.rs`.
    The first minigame collected in a frame takes priority. Normal pickups
    still apply in collection order.
+
+### Effects that move balls
+
+Implement `BallModifier` in the effect's module. Use `Default` for the
+initial state and implement `advance` and `finished`. A second pickup restarts
+the effect unless you override `refresh`, as Pool does to preserve its depth.
+
+Add an optional field to `ActiveEffects`, call `activate_modifier` on pickup
+and `advance_modifier` in `after_movement`. Pass the scaled delta for normal
+bonuses. PartyBox waves use the unscaled step. Keep the order explicit so
+simultaneous effects interact predictably before the game checks for lost balls.
+
+### Minigames and rewards
+
+Add the challenge under `src/minigames/` and register its variant, input
+and drawing in `Minigame`. Return `ChallengeOutcome::Running` during play,
+including interactive rewards. Send each `Reward` to `World::apply_reward`
+when it takes effect. For example, the Kraken destroys bricks as it moves.
+
+Return `Won` or `Lost` when the challenge ends. `World::resolve_minigame`
+records the result and checks the board before resuming the level clock.
+Test both the challenge outcome and any level completion caused by a reward.
 
 ## El Dorado
 
