@@ -27,8 +27,11 @@ references of my friend group.
 - [x] add a menu
 - [ ] create background music
 - [ ] improve bear fountain animation
+- [ ] track overall game tries
+- [ ] highscores
 - [ ] more power ups
   - [x] cowbell (Yachter toast that knocks balls upward)
+  - [ ] extra life power up
   - [ ] fliesentisch (wichtig! not sure what this should do yet)
   - [x] Beamer (mirrored balls break bricks for 12 seconds)
   - [x] pool (rising water bounces balls back for eight seconds)
@@ -155,7 +158,7 @@ Wishes, tap bricks or use the arrows and confirm each target. The level
 clock stays frozen through the choices and the one-second pause. Hero
 effects reset each level.
 
-## Verräter an Bord!
+## Verräter an Bord
 
 Catch the game box to pause the round and reveal two pirates. One is secretly
 the Meuterer. Tap a portrait or select with Left/Right and confirm with Enter
@@ -171,7 +174,7 @@ While a bass wave slows a free ball, other timed bonuses count down at
 55% speed to match its movement. Multiple slow balls share the same
 slowdown. Waves and falling items keep their normal pace.
 
-## KENNER!
+## KENNER
 
 The cup takes over the paddle for six seconds. It chases reachable items,
 tracks balls between pickups, releases sticky balls and bounces missed
