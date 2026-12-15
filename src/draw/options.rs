@@ -4,7 +4,7 @@ use crate::{
     game::GameTextures,
     menu::GalleryState,
     power_ups::{ItemInfo, POWER_UP_CATALOG},
-    settings::{GameSettings, Language, SettingOption, SettingsMenuState},
+    settings::{GameSettings, GameSpeed, Language, SettingOption, SettingsMenuState},
 };
 use macroquad::prelude::*;
 
@@ -15,9 +15,9 @@ fn setting_row(view: Rect, layout: Layout, index: usize) -> Rect {
         (view.w - 20.).min(408.)
     };
     if layout == Layout::Wide {
-        return Rect::new(-w / 2., -96. + index as f32 * 61., w, 52.);
+        return Rect::new(-w / 2., -114. + index as f32 * 50., w, 44.);
     }
-    Rect::new(-w / 2., -46. + index as f32 * 68., w, 56.)
+    Rect::new(-w / 2., -82. + index as f32 * 60., w, 52.)
 }
 
 fn selector(row: Rect, previous: bool) -> Rect {
@@ -63,21 +63,80 @@ fn card(view: Rect, layout: Layout, index: usize) -> Rect {
     )
 }
 
-pub fn setting_at(point: Vec2) -> Option<(SettingOption, bool)> {
+#[derive(Clone, Copy)]
+pub enum SettingAction {
+    Previous,
+    Next,
+    Speed(GameSpeed),
+}
+
+fn speed_slot(row: Rect, speed: GameSpeed) -> Rect {
+    Rect::new(
+        row.right() - 154. + speed as usize as f32 * 50.,
+        row.y,
+        50.,
+        row.h,
+    )
+}
+
+fn draw_speed(row: Rect, mid: f32, selected: GameSpeed, icons: &[Texture2D; 3]) {
+    for speed in GameSpeed::ALL {
+        let slot = speed_slot(row, speed);
+        let x = slot.center().x;
+        let active = speed == selected;
+        draw_rectangle(slot.x, mid - 21., slot.w, 42., INK);
+        if active {
+            draw_rectangle(slot.x + 1., mid - 20., 48., 40., SKYBLUE);
+            draw_rectangle(
+                slot.x + 3.,
+                mid - 18.,
+                44.,
+                36.,
+                color_u8!(37, 73, 102, 255),
+            );
+        }
+        let icon = &icons[speed as usize];
+        let size = icon.size() * (34. / icon.height()).min(44. / icon.width());
+        draw_texture_ex(
+            icon,
+            x - size.x / 2.,
+            mid - size.y / 2.,
+            if active {
+                WHITE
+            } else {
+                Color::new(0.75, 0.75, 0.8, 1.)
+            },
+            DrawTextureParams {
+                dest_size: Some(size),
+                ..Default::default()
+            },
+        );
+    }
+}
+
+pub fn setting_at(point: Vec2) -> Option<(SettingOption, SettingAction)> {
     let point = camera(viewport()).screen_to_world(point);
     SettingOption::ALL
         .into_iter()
         .enumerate()
         .find_map(|(i, option)| {
             let row = setting_row(viewport(), layout(), i);
-            row.contains(point).then_some((
-                option,
-                if crate::touch_layout() {
-                    selector(row, true).contains(point)
-                } else {
-                    (40. ..65.).contains(&point.x)
-                },
-            ))
+            if !row.contains(point) {
+                return None;
+            }
+            let action = if option == SettingOption::Speed {
+                GameSpeed::ALL
+                    .into_iter()
+                    .find(|&speed| speed_slot(row, speed).contains(point))
+                    .map_or(SettingAction::Next, SettingAction::Speed)
+            } else if (crate::touch_layout() && selector(row, true).contains(point))
+                || (!crate::touch_layout() && (40. ..65.).contains(&point.x))
+            {
+                SettingAction::Previous
+            } else {
+                SettingAction::Next
+            };
+            Some((option, action))
         })
 }
 
@@ -132,12 +191,12 @@ fn draw_back(lang: Language) {
     label("ESC", 42., mid, 16, MUTED);
 }
 
-pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
+pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings, icons: &[Texture2D; 3]) {
     let lang = settings.language;
     let t = get_time() as f32;
     backdrop(true, t);
     if layout() == Layout::Wide {
-        pixel_title(lang.pick("OPTIONEN", "SETTINGS"), -134., 4.);
+        pixel_title(lang.pick("OPTIONEN", "SETTINGS"), -142., 3.);
     } else {
         pixel_title(
             lang.pick("OPTIONEN", "SETTINGS"),
@@ -146,7 +205,7 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
         );
         // Three moving faders echo the option controls below.
         for (i, color) in [CORAL, ARCADE_GOLD, SKYBLUE].into_iter().enumerate() {
-            let y = -129. + i as f32 * 26.;
+            let y = -141. + i as f32 * 20.;
             let x = 43. * (t * 1.6 + i as f32 * 2.1).sin();
             draw_rectangle(-71., y - 3., 142., 6., PANEL);
             draw_rectangle(-71., y - 3., 71. + x, 6., color);
@@ -163,6 +222,21 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
             option == menu.selected_option(),
             hover == Some(option),
         );
+        if option == SettingOption::Speed {
+            if crate::touch_layout() {
+                label(
+                    option.label(lang),
+                    (rect.x + selector(rect, true).x) / 2.,
+                    mid,
+                    20,
+                    text,
+                );
+            } else {
+                draw_text(option.label(lang), rect.x + 14., mid + 7., 22., text);
+            }
+            draw_speed(rect, mid, settings.speed, icons);
+            continue;
+        }
         if crate::touch_layout() {
             let prev = selector(rect, true);
             let next = selector(rect, false);
@@ -192,10 +266,7 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
     }
     match layout() {
         Layout::Portrait => label(
-            lang.pick(
-                "Zum Ändern Pfeile antippen",
-                "Tap the arrows to change a setting",
-            ),
+            lang.pick("Pfeile oder Emote antippen", "Tap the arrows or an emote"),
             0.,
             166.,
             17,
@@ -404,6 +475,26 @@ mod tests {
                 bottom = row.bottom() + 5.; // button shadow
             }
             assert!(bottom < back_button(view, layout).y);
+        }
+    }
+
+    #[test]
+    fn speed_icons_have_separate_touch_targets() {
+        for row in [
+            Rect::new(-150., 0., 300., 52.),
+            Rect::new(-204., 0., 408., 44.),
+        ] {
+            for speed in GameSpeed::ALL {
+                let slot = speed_slot(row, speed);
+                assert!(slot.w >= 44. && slot.h >= 44.);
+                assert!(slot.x >= row.x && slot.right() <= row.right());
+                for other in GameSpeed::ALL {
+                    assert_eq!(
+                        speed_slot(row, other).contains(slot.center()),
+                        speed == other
+                    );
+                }
+            }
         }
     }
 

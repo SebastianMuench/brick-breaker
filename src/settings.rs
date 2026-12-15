@@ -24,14 +24,21 @@ impl Language {
 pub enum SettingOption {
     Fullscreen,
     ItemFrequency,
+    Speed,
     Language,
 }
 
 impl SettingOption {
-    pub const ALL: [Self; 3] = [Self::Fullscreen, Self::ItemFrequency, Self::Language];
+    pub const ALL: [Self; 4] = [
+        Self::Fullscreen,
+        Self::ItemFrequency,
+        Self::Speed,
+        Self::Language,
+    ];
 
     pub fn label(self, lang: Language) -> &'static str {
         match self {
+            Self::Speed => lang.pick("Tempo", "Speed"),
             Self::Language => lang.pick("Sprache", "Language"),
             Self::Fullscreen => lang.pick("Vollbild", "Fullscreen"),
             Self::ItemFrequency => lang.pick("Item-Häufigkeit", "Item Frequency"),
@@ -41,7 +48,8 @@ impl SettingOption {
     pub fn next(self) -> Self {
         match self {
             Self::Fullscreen => Self::ItemFrequency,
-            Self::ItemFrequency => Self::Language,
+            Self::ItemFrequency => Self::Speed,
+            Self::Speed => Self::Language,
             Self::Language => Self::Fullscreen,
         }
     }
@@ -49,7 +57,8 @@ impl SettingOption {
     pub fn previous(self) -> Self {
         match self {
             Self::Fullscreen => Self::Language,
-            Self::Language => Self::ItemFrequency,
+            Self::Language => Self::Speed,
+            Self::Speed => Self::ItemFrequency,
             Self::ItemFrequency => Self::Fullscreen,
         }
     }
@@ -96,11 +105,36 @@ impl ItemFrequency {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GameSpeed {
+    Slow,
+    #[default]
+    Normal,
+    Fast,
+}
+
+impl GameSpeed {
+    pub const ALL: [Self; 3] = [Self::Slow, Self::Normal, Self::Fast];
+
+    pub fn multiplier(self) -> f64 {
+        match self {
+            Self::Slow => 0.8,
+            Self::Normal => 1.,
+            Self::Fast => 1.2,
+        }
+    }
+
+    fn cycle(self, delta: isize) -> Self {
+        Self::ALL[(self as isize + delta).rem_euclid(Self::ALL.len() as isize) as usize]
+    }
+}
+
 #[derive(Clone)]
 pub struct GameSettings {
     pub enabled_items: Vec<PowerUp>,
     pub language: Language,
     pub fullscreen: bool,
+    pub speed: GameSpeed,
     pub item_frequency: ItemFrequency,
 }
 
@@ -110,6 +144,7 @@ impl Default for GameSettings {
             enabled_items: POWER_UP_CATALOG.iter().map(|item| item.power_up).collect(),
             language: Language::default(),
             fullscreen: false,
+            speed: GameSpeed::default(),
             item_frequency: ItemFrequency::Normal,
         }
     }
@@ -127,6 +162,7 @@ impl GameSettings {
     pub fn value_label(&self, option: SettingOption) -> &'static str {
         let lang = self.language;
         match option {
+            SettingOption::Speed => "", // The selector draws emotes.
             SettingOption::Language => lang.pick("Deutsch", "English"),
             SettingOption::Fullscreen => {
                 if self.fullscreen {
@@ -141,6 +177,7 @@ impl GameSettings {
 
     pub fn select_next_value(&mut self, option: SettingOption) {
         match option {
+            SettingOption::Speed => self.speed = self.speed.cycle(1),
             SettingOption::Language => self.language.toggle(),
             SettingOption::Fullscreen => self.fullscreen = !self.fullscreen,
             SettingOption::ItemFrequency => {
@@ -151,6 +188,7 @@ impl GameSettings {
 
     pub fn select_previous_value(&mut self, option: SettingOption) {
         match option {
+            SettingOption::Speed => self.speed = self.speed.cycle(-1),
             SettingOption::Language => self.language.toggle(),
             SettingOption::Fullscreen => self.fullscreen = !self.fullscreen,
             SettingOption::ItemFrequency => {
@@ -190,6 +228,20 @@ impl SettingsMenuState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speed_defaults_to_normal_and_wraps_in_both_directions() {
+        let mut settings = GameSettings::default();
+        assert_eq!(settings.speed, GameSpeed::Normal);
+        for expected in [GameSpeed::Fast, GameSpeed::Slow, GameSpeed::Normal] {
+            settings.select_next_value(SettingOption::Speed);
+            assert_eq!(settings.speed, expected);
+        }
+        for expected in [GameSpeed::Slow, GameSpeed::Fast, GameSpeed::Normal] {
+            settings.select_previous_value(SettingOption::Speed);
+            assert_eq!(settings.speed, expected);
+        }
+    }
 
     #[test]
     fn toggles_filter_board_and_grill_drops_even_when_all_are_off() {

@@ -8,7 +8,7 @@ use crate::{
     menu::{MenuOption, PauseAction, ResultAction, UiState},
     minigames::Minigame,
     power_ups::{ActiveEffects, PickupTextures},
-    settings::{GameSettings, SettingOption},
+    settings::{GameSettings, GameSpeed, SettingOption},
     state::GameState::{self, Menu},
     system::*,
 };
@@ -82,6 +82,7 @@ impl GameEntities {
 #[derive(Clone)]
 pub struct GameTextures {
     pub portraits: Texture2D,
+    pub speed_icons: [Texture2D; 3],
     pub pirates: draw::pirates::Art,
     pub rooms: draw::background::Rooms,
     pub paddle: Texture2D,
@@ -120,6 +121,11 @@ impl GameTextures {
         kenner_puppet.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
             portraits,
+            speed_icons: [
+                load_texture("assets/speed-slow.png").await.unwrap(),
+                load_texture("assets/speed-normal.png").await.unwrap(),
+                load_texture("assets/speed-fast.png").await.unwrap(),
+            ],
             pickups: PickupTextures::load(box_art).await,
             pirates,
             rooms: draw::background::Rooms::load().await,
@@ -161,9 +167,10 @@ pub struct GameTimers {
 }
 
 impl GameTimers {
-    fn ticks_due(&mut self, elapsed: f32) -> u32 {
+    fn ticks_due(&mut self, elapsed: f32, speed: GameSpeed) -> u32 {
         // Bound catch-up after a stall or a backgrounded tab.
-        self.fractional_ticks += f64::from(elapsed).clamp(0., 0.1) * TICKS_PER_SECOND;
+        self.fractional_ticks +=
+            f64::from(elapsed).clamp(0., 0.1) * TICKS_PER_SECOND * speed.multiplier();
         let ticks = self.fractional_ticks.floor();
         self.fractional_ticks -= ticks;
         ticks as u32
@@ -271,7 +278,7 @@ impl Game {
                     self.release_pending = false;
                 } else {
                     self.capture_input(press.is_some());
-                    for _ in 0..self.timers.ticks_due(get_frame_time()) {
+                    for _ in 0..self.timers.ticks_due(get_frame_time(), self.settings.speed) {
                         self.tick();
                         if !matches!(self.state, GameState::Playing) {
                             break;
@@ -381,12 +388,16 @@ impl Game {
         }
 
         let tapped = press.and_then(draw::setting_at);
-        if let Some((option, _)) = tapped {
+        if let Some((option, action)) = tapped {
             self.ui.settings_menu.selected_option = option;
+            if let draw::SettingAction::Speed(speed) = action {
+                self.settings.speed = speed;
+                return;
+            }
         }
         let selected_option = self.ui.settings_menu.selected_option();
-        let select_previous =
-            is_key_pressed(KeyCode::Left) || tapped.is_some_and(|(_, previous)| previous);
+        let select_previous = is_key_pressed(KeyCode::Left)
+            || matches!(tapped, Some((_, draw::SettingAction::Previous)));
         let select_next =
             tapped.is_some() || is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Enter);
 
@@ -399,7 +410,7 @@ impl Game {
         }
 
         match selected_option {
-            SettingOption::Language => {}
+            SettingOption::Language | SettingOption::Speed => {}
             SettingOption::Fullscreen => {
                 macroquad::window::set_fullscreen(self.settings.fullscreen);
             }
@@ -467,7 +478,11 @@ impl Game {
                 draw_item_overview(&self.ui.gallery, &self.textures, &self.settings);
             }
             GameState::Settings => {
-                draw_settings(&self.ui.settings_menu, &self.settings);
+                draw_settings(
+                    &self.ui.settings_menu,
+                    &self.settings,
+                    &self.textures.speed_icons,
+                );
             }
             GameState::Playing => {
                 self.draw_playing();
@@ -659,7 +674,7 @@ mod tests {
                 ..Ball::new()
             }];
             for _ in 0..fps {
-                for _ in 0..timers.ticks_due(1. / fps as f32) {
+                for _ in 0..timers.ticks_due(1. / fps as f32, GameSpeed::Normal) {
                     update_ball_position(&mut balls, STEP);
                 }
             }
@@ -668,12 +683,29 @@ mod tests {
     }
 
     #[test]
+    fn speed_scales_live_ticks_independently_of_refresh_rate() {
+        for (speed, expected) in [
+            (GameSpeed::Slow, 72),
+            (GameSpeed::Normal, 90),
+            (GameSpeed::Fast, 108),
+        ] {
+            for fps in [30, 60, 90, 120, 144, 240] {
+                let mut timers = GameTimers::new();
+                let ticks: u32 = (0..fps)
+                    .map(|_| timers.ticks_due(1. / fps as f32, speed))
+                    .sum();
+                assert_eq!(ticks, expected, "{speed:?} at {fps} FPS");
+            }
+        }
+    }
+
+    #[test]
     fn clock_keeps_partial_ticks_without_replaying_long_stalls() {
         let mut timers = GameTimers::new();
-        assert_eq!(timers.ticks_due(STEP / 2.), 0);
-        assert_eq!(timers.ticks_due(30.), 9);
-        assert_eq!(timers.ticks_due(STEP / 2.), 1);
-        assert_eq!(timers.ticks_due(0.), 0);
+        assert_eq!(timers.ticks_due(STEP / 2., GameSpeed::Normal), 0);
+        assert_eq!(timers.ticks_due(30., GameSpeed::Normal), 9);
+        assert_eq!(timers.ticks_due(STEP / 2., GameSpeed::Normal), 1);
+        assert_eq!(timers.ticks_due(0., GameSpeed::Normal), 0);
     }
 
     #[test]
