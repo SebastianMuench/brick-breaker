@@ -134,7 +134,7 @@ catalog! {
     },
     Kenner {
         name: Localized("KENNER!", "KENNER!"),
-        description: Localized("Übernimmt die Steuerung deines Schlägers.", "Takes control of your paddle."),
+        description: Localized("Steuert den Schläger und sammelt Items ein.", "Steers your paddle and catches items."),
         icon: Icon::Pixel("assets/kenner-power-up.png"),
         size: (40., 40.),
         centered: true,

@@ -103,10 +103,17 @@ Find the mutineer and the Kraken smashes the fullest row, including reinforced
 bricks. Ties go to the topmost row. Loot starts falling when play resumes.
 Switch the box off in Item Overview to skip these encounters.
 
+## JBL PartyBox 300
+
+While a bass wave slows a free ball, other timed bonuses count down at
+55% speed to match its movement. Multiple slow balls share the same
+slowdown. Waves and falling items keep their normal pace.
+
 ## KENNER!
 
-The cup takes over the paddle for six seconds, releases sticky balls and
-bounces every missed ball back into play. The view clears for the last
+The cup takes over the paddle for six seconds. It chases reachable items,
+tracks balls between pickups, releases sticky balls and bounces missed
+balls back into play. The view clears for the last
 second before control returns. Catch another cup to restart the effect.
 
 ## Beamer

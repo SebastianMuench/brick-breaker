@@ -167,6 +167,17 @@ pub struct GameTimers {
 }
 
 impl GameTimers {
+    // Match timed bonuses to the slowest free ball, even after the last wave.
+    fn advance(&mut self, balls: &[Ball]) -> f32 {
+        let factor = if balls.iter().any(|b| !b.is_held() && b.slow_remaining > 0.) {
+            crate::power_ups::partybox::SLOW_FACTOR
+        } else {
+            1.
+        };
+        self.now += f64::from(factor) / TICKS_PER_SECOND;
+        STEP * factor
+    }
+
     fn ticks_due(&mut self, elapsed: f32, speed: GameSpeed) -> u32 {
         // Bound catch-up after a stall or a backgrounded tab.
         self.fractional_ticks +=
@@ -518,13 +529,15 @@ impl Game {
 
     fn tick(&mut self) {
         self.entities.effects.advance(STEP);
-        self.timers.now += 1. / TICKS_PER_SECOND;
-        self.entities
-            .advance_heroes(STEP, self.active.beer_fountain_end_time > self.timers.now);
-        self.active.before_input(STEP);
+        let effect_dt = self.timers.advance(&self.entities.balls);
+        self.entities.advance_heroes(
+            effect_dt,
+            self.active.beer_fountain_end_time > self.timers.now,
+        );
+        self.active.before_input(effect_dt);
         self.handle_input();
-        self.update_entities();
-        let session = self.handle_collision();
+        self.update_entities(effect_dt);
+        let session = self.handle_collision(effect_dt);
         self.resolve_round(session);
     }
 
@@ -541,7 +554,7 @@ impl Game {
         }
     }
 
-    fn handle_collision(&mut self) -> Option<Minigame> {
+    fn handle_collision(&mut self, effect_dt: f32) -> Option<Minigame> {
         handle_site_collision(self);
         handle_top_collision(self);
         handle_paddle_collision(self);
@@ -549,7 +562,7 @@ impl Game {
         handle_block_collision(&mut self.entities, self.active.beamer_remaining > 0.);
         update_lava_lamp(
             &mut self.entities,
-            STEP,
+            effect_dt,
             self.active.beer_fountain_end_time > 0.,
         );
         let session = self.active.collect(
@@ -564,10 +577,13 @@ impl Game {
         session
     }
 
-    fn update_entities(&mut self) {
-        let dt = STEP;
-        self.active
-            .before_movement(&mut self.entities, &self.settings, self.timers.now, dt);
+    fn update_entities(&mut self, effect_dt: f32) {
+        self.active.before_movement(
+            &mut self.entities,
+            &self.settings,
+            self.timers.now,
+            effect_dt,
+        );
         update_player_position(self);
         update_falling_power_ups_position(self);
         self.entities
@@ -575,11 +591,12 @@ impl Game {
             .clamp_side_boundary_inside_world(self.active.beer_fountain_end_time > 0.0);
         update_held_ball_positions(self);
         update_ball_previous_position(self);
-        update_ball_position(&mut self.entities.balls, dt);
+        update_ball_position(&mut self.entities.balls, STEP);
         for ball in &self.entities.balls {
-            self.entities.effects.trail(ball, dt);
+            self.entities.effects.trail(ball, STEP);
         }
-        self.active.after_movement(&mut self.entities.balls, dt);
+        self.active
+            .after_movement(&mut self.entities.balls, STEP, effect_dt);
         check_ball_out_of_bounds(self);
         increase_speed(self, BALL_SPEED_MULTIPLIER);
     }
@@ -607,6 +624,11 @@ impl Game {
             crate::power_ups::kenner::steer(
                 &mut self.entities.player,
                 &self.entities.balls,
+                if self.active.kenner.is_some() {
+                    &self.entities.falling_power_ups
+                } else {
+                    &[]
+                },
                 beer_fountain_active,
             );
             return;
@@ -661,6 +683,32 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partybox_stretches_bonuses_only_while_free_balls_are_slow() {
+        let mut timers = GameTimers::new();
+        let mut entities = GameEntities::new(0, 0, &[]);
+        let mut active = ActiveEffects {
+            rainbow_mode_end_time: 0.008,
+            beamer_remaining: 0.008,
+            partybox: Some(Default::default()),
+            ..Default::default()
+        };
+        entities.balls[0].slow_remaining = STEP;
+        entities.balls.push(Ball::new());
+        let settings = GameSettings::default();
+        let dt = timers.advance(&entities.balls);
+        active.before_movement(&mut entities, &settings, timers.now, dt);
+        update_ball_position(&mut entities.balls, STEP);
+        active.after_movement(&mut entities.balls, STEP, dt);
+        assert!(active.rainbow_mode_end_time > 0. && active.beamer_remaining > 0.);
+        assert_eq!(active.partybox.as_ref().unwrap().elapsed, STEP);
+        let dt = timers.advance(&entities.balls);
+        assert_eq!(dt, STEP);
+        active.before_movement(&mut entities, &settings, timers.now, dt);
+        assert_eq!(active.rainbow_mode_end_time, 0.);
+        assert_eq!(active.beamer_remaining, 0.);
+    }
 
     #[test]
     fn ball_travels_the_same_distance_per_second_at_different_refresh_rates() {

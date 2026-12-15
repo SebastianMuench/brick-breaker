@@ -81,10 +81,16 @@ fn icon(option: MenuOption) -> [u8; 7] {
 
 pub fn draw_menu(selected: MenuOption, textures: &GameTextures, lang: Language) {
     let t = get_time() as f32;
-    backdrop(true, t);
+    let view = viewport();
+    match layout() {
+        Layout::Desktop => backdrop(true, t),
+        Layout::Portrait => draw_backdrop(true, t, |x, y| x.abs() < 140. && y.abs() < 222.),
+        Layout::Wide => draw_backdrop(true, t, |x, y| {
+            y > view.h / 2. - 36. || (x.abs() < 240. && y.abs() < 115.)
+        }),
+    }
     let start = row(0, layout()).y;
     if layout() == Layout::Wide {
-        let view = viewport();
         let mut cam = camera(view);
         cam.target.x = 140.;
         set_camera(&cam);

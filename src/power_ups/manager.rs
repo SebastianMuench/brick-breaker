@@ -38,9 +38,9 @@ impl ActiveEffects {
         }
     }
 
-    pub fn after_movement(&mut self, balls: &mut [Ball], dt: f32) {
+    pub fn after_movement(&mut self, balls: &mut [Ball], step: f32, dt: f32) {
         if let Some(partybox) = &mut self.partybox {
-            partybox.advance(dt, balls);
+            partybox.advance(step, balls);
             if partybox.finished() {
                 self.partybox = None;
             }
@@ -252,6 +252,50 @@ mod tests {
                     .all(|b| matches!(b.ball_effect, BallEffect::Normal))
             );
         }
+    }
+
+    #[test]
+    fn kenner_skips_an_unreachable_drop_and_catches_the_next_one() {
+        let mut entities = GameEntities::new(0, 0, &[]);
+        let mut active = ActiveEffects {
+            kenner: Some(Default::default()),
+            ..Default::default()
+        };
+        let settings = GameSettings::default();
+        let paddle = entities.player.hitbox();
+        entities.balls[0].x = 30.;
+        entities.balls[0].velocity_y = 1.;
+        entities.balls[0].velocity_x = 0.;
+        let item = FallingPowerUp {
+            x: 420.,
+            y: paddle.y - 60.,
+            width: 20.,
+            height: 20.,
+            velocity_y: 1.,
+            power_up: PowerUp::ExtraBall,
+        };
+        entities.falling_power_ups.extend([
+            FallingPowerUp {
+                x: 0.,
+                y: paddle.y + paddle.height - 1.,
+                ..item
+            },
+            item,
+        ]);
+        for _ in 0..40 {
+            crate::power_ups::kenner::steer(
+                &mut entities.player,
+                &entities.balls,
+                &entities.falling_power_ups,
+                false,
+            );
+            for drop in &mut entities.falling_power_ups {
+                drop.y += drop.velocity_y;
+            }
+            active.collect(&mut entities, &settings, 0., 5);
+        }
+        assert_eq!(entities.balls.len(), 2);
+        assert!(entities.player.x > paddle.x);
     }
 
     #[test]

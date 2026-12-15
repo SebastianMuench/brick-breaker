@@ -1,6 +1,6 @@
 use crate::{
     PADDLE_MOVE_DELTA, WORLD_H, WORLD_W,
-    entities::{Ball, Paddle},
+    entities::{Ball, FallingPowerUp, Paddle},
 };
 
 #[derive(Clone, Default)]
@@ -15,23 +15,38 @@ impl Kenner {
     }
 }
 
-pub fn steer(player: &mut Paddle, balls: &[Ball], fountain: bool) {
+pub fn steer(player: &mut Paddle, balls: &[Ball], items: &[FallingPowerUp], fountain: bool) {
     let hitbox = player.active_hitbox(fountain);
-    let next = balls
+    let center = hitbox.x + hitbox.width / 2.;
+    // Bottom protection lets Kenner chase the first reachable pickup.
+    let pickup = items
         .iter()
-        .filter(|b| !b.is_held() && b.velocity_y > 0. && b.y - b.radius <= hitbox.y + hitbox.height)
-        .map(|b| {
-            let frames = (hitbox.y - b.radius - b.y).max(0.) / b.velocity_y;
-            // Fold the projected path back into the board at each side wall.
-            let span = WORLD_W - 2. * b.radius;
-            let x = (b.x - b.radius + frames * b.velocity_x).rem_euclid(2. * span);
-            let target = b.radius + span - (span - x).abs();
-            (frames, target)
+        .filter_map(|item| {
+            let ticks = ((hitbox.y + hitbox.height - item.y) / item.velocity_y).floor();
+            let target = item.x + item.width / 2.;
+            let gap = (target - center).abs() - (hitbox.width + item.width) / 2.;
+            (ticks >= 1. && gap <= ticks * PADDLE_MOVE_DELTA).then_some((ticks, target))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
+    let next = pickup.or_else(|| {
+        balls
+            .iter()
+            .filter(|b| {
+                !b.is_held() && b.velocity_y > 0. && b.y - b.radius <= hitbox.y + hitbox.height
+            })
+            .map(|b| {
+                let frames = (hitbox.y - b.radius - b.y).max(0.) / b.velocity_y;
+                // Fold the projected path back into the board at each side wall.
+                let span = WORLD_W - 2. * b.radius;
+                let x = (b.x - b.radius + frames * b.velocity_x).rem_euclid(2. * span);
+                let target = b.radius + span - (span - x).abs();
+                (frames, target)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+    });
     let previous = player.x;
     if let Some((_, target)) = next {
-        let delta = target - (hitbox.x + hitbox.width / 2.);
+        let delta = target - center;
         player.x += delta.clamp(-PADDLE_MOVE_DELTA, PADDLE_MOVE_DELTA);
     }
     player.clamp_side_boundary_inside_world(fountain);
@@ -70,11 +85,11 @@ mod tests {
             ..Ball::new()
         };
         for _ in 0..30 {
-            steer(&mut player, &[slow, fast], false);
+            steer(&mut player, &[slow, fast], &[], false);
         }
         let rect = player.hitbox();
         assert!((rect.x + rect.width / 2. - 380.).abs() < 0.001);
-        steer(&mut player, &[], false);
+        steer(&mut player, &[], &[], false);
         assert_eq!(player.velocity_x, 0.);
     }
 
@@ -89,7 +104,7 @@ mod tests {
             ..Ball::new()
         };
         for _ in 0..80 {
-            steer(&mut player, &[ball], true);
+            steer(&mut player, &[ball], &[], true);
         }
         assert!(player.active_hitbox(true).x.abs() < 0.001);
     }

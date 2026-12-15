@@ -122,21 +122,27 @@ pub(super) fn cursor(focus: Rect) {
 }
 
 pub(super) fn backdrop(bright: bool, t: f32) {
-    let view = viewport();
-    set_camera(&camera(view));
-    clear_background(NIGHT);
-
-    // Deterministic particles leave the gameplay random sequence untouched.
     let clear_area = if crate::touch_layout() {
         vec2(280., 360.)
     } else {
         vec2(190., 305.)
     };
+    draw_backdrop(bright, t, |x, y| {
+        x.abs() < clear_area.x && y.abs() < clear_area.y
+    });
+}
+
+pub(super) fn draw_backdrop(bright: bool, t: f32, clear: impl Fn(f32, f32) -> bool) {
+    let view = viewport();
+    set_camera(&camera(view));
+    clear_background(NIGHT);
+
+    // Deterministic particles leave the gameplay random sequence untouched.
     for i in 0..96 {
         let n = i as f32;
         let x = view.x + (n * 0.618034).fract() * view.w;
         let y = view.y + (n * 0.7548777 + t * (0.03 + n % 5. * 0.02)).fract() * view.h;
-        if x.abs() < clear_area.x && y.abs() < clear_area.y {
+        if clear(x, y) {
             continue;
         }
         if bright {
