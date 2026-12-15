@@ -1,3 +1,4 @@
+mod block_contact;
 mod collision;
 mod movement;
 

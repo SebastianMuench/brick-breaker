@@ -223,6 +223,9 @@ mod tests {
                 let mut ball = Ball::new();
                 ball.x = 25. + 50. * i as f32;
                 ball.y = 29.;
+                ball.prev_x = ball.x;
+                ball.prev_y = 30.;
+                ball.velocity_x = 0.;
                 ball.velocity_y = -1.;
                 ball
             })

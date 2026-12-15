@@ -547,8 +547,15 @@ mod tests {
         let mut e = GameEntities::for_level(0, 0, &[], Grid::Portrait);
         let rect = e.grid.block_rect(7, 3);
         assert_eq!(rect.x + rect.width, crate::WORLD_W);
-        e.balls[0].x = rect.x + rect.width / 2.;
-        e.balls[0].y = rect.y + rect.height / 2.;
+        // Open a path from below and cross the bottom face in one tick.
+        e.blocks[4][7].hits_left = 0;
+        let ball = &mut e.balls[0];
+        ball.x = rect.x + rect.width / 2.;
+        ball.prev_x = ball.x;
+        ball.prev_y = rect.y + rect.height + ball.radius;
+        ball.y = ball.prev_y - 1.;
+        ball.velocity_x = 0.;
+        ball.velocity_y = -1.;
         e.blocks[3][7].power_up = Some(PowerUp::PartyBox);
         handle_block_collision(&mut e, false);
         assert_eq!(e.blocks[3][7].hits_left, 0);

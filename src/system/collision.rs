@@ -16,6 +16,7 @@ const BEER_FOUNTAIN_PUSH_SPEED: f32 = WORLD_H * 0.003;
 
 pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
     // Resolve every real bounce before a projection can remove its target.
+    let mut contacts = Vec::new();
     let mut projected_hits = Vec::new();
     for ball in &mut entities.balls {
         let previous = std::mem::take(&mut ball.projection_contacts);
@@ -28,9 +29,14 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
         if beamer && let Some(x) = ball.projection_x() {
             for (j, row) in entities.blocks.iter().enumerate() {
                 for (i, block) in row.iter().enumerate() {
-                    if block.hits_left == 0
-                        || !block_collides(x, ball.y, ball.radius, &entities.grid.block_rect(i, j))
-                    {
+                    if block.hits_left == 0 {
+                        continue;
+                    }
+                    let rect = entities.grid.block_rect(i, j);
+                    let center = vec2(x, ball.y);
+                    let lo = vec2(rect.x, rect.y);
+                    let closest = center.clamp(lo, lo + vec2(rect.width, rect.height));
+                    if center.distance_squared(closest) >= ball.radius * ball.radius {
                         continue;
                     }
                     let bit = 1 << i;
@@ -42,27 +48,33 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
             }
         }
 
-        'rows: for (j, row) in entities.blocks.iter_mut().enumerate() {
-            for (i, block) in row.iter_mut().enumerate() {
+        // A neighboring brick's corner can overlap the same tick as a flat
+        // face. Resolve contacts in travel order, including piercing hits.
+        for (j, row) in entities.blocks.iter().enumerate() {
+            for (i, block) in row.iter().enumerate() {
                 if block.hits_left == 0 {
                     continue;
                 }
                 let rect = entities.grid.block_rect(i, j);
-                if block_collides(ball.x, ball.y, ball.radius, &rect) {
-                    let pierce = entities.heroes.spend_pierce() || fire;
-                    hit_block(
-                        block,
-                        rect,
-                        pierce,
-                        &mut entities.events,
-                        &mut entities.falling_power_ups,
-                        &mut entities.heroes,
-                    );
-                    if !pierce {
-                        bounce_off_block(ball, rect);
-                        break 'rows;
-                    }
+                if let Some(contact) = super::block_contact::contact(ball, rect) {
+                    contacts.push((contact, i, j, rect));
                 }
+            }
+        }
+        contacts.sort_by(|a, b| a.0.time.total_cmp(&b.0.time));
+        for (contact, i, j, rect) in contacts.drain(..) {
+            let pierce = entities.heroes.spend_pierce() || fire;
+            hit_block(
+                &mut entities.blocks[j][i],
+                rect,
+                pierce,
+                &mut entities.events,
+                &mut entities.falling_power_ups,
+                &mut entities.heroes,
+            );
+            if !pierce {
+                contact.bounce(ball);
+                break;
             }
         }
     }
@@ -143,29 +155,6 @@ fn hit_block(
         spawn_falling_power_up(drops, rect, heroes.drop_for(block.power_up.take()));
     } else {
         events.push(GameEvent::BrickDamaged { rect, hits_before });
-    }
-}
-
-fn bounce_off_block(ball: &mut Ball, block_rect: BlockCoordinates) {
-    let closest_x = ball.x.clamp(block_rect.x, block_rect.x + block_rect.width);
-    let closest_y = ball.y.clamp(block_rect.y, block_rect.y + block_rect.height);
-    let overlap_x = ball.radius - (ball.x - closest_x).abs();
-    let overlap_y = ball.radius - (ball.y - closest_y).abs();
-
-    if overlap_x < overlap_y {
-        ball.velocity_x = -ball.velocity_x;
-        if ball.x < closest_x {
-            ball.x = block_rect.x - ball.radius;
-        } else {
-            ball.x = block_rect.x + block_rect.width + ball.radius;
-        }
-    } else {
-        ball.velocity_y = -ball.velocity_y;
-        if ball.y < closest_y {
-            ball.y = block_rect.y - ball.radius;
-        } else {
-            ball.y = block_rect.y + block_rect.height + ball.radius;
-        }
     }
 }
 
@@ -405,6 +394,87 @@ mod tests {
             power_up: Some(PowerUp::Grill),
         };
         entities
+    }
+
+    #[test]
+    fn corner_near_miss_does_not_count_as_a_hit() {
+        let mut game = reinforced_board();
+        game.balls[0] = ball_at(54., 29., -1., -1.);
+        handle_block_collision(&mut game, false);
+        assert!(game.events.is_empty());
+        assert_eq!(game.blocks[0][0].hits_left, 3);
+    }
+
+    #[test]
+    fn projected_corner_near_miss_preserves_the_brick() {
+        let mut game = reinforced_board();
+        game.balls[0] = ball_at(WORLD_W - 54., 29., 1., -1.);
+        handle_block_collision(&mut game, true);
+        assert!(game.events.is_empty());
+    }
+
+    #[test]
+    fn fast_graze_hits_between_ticks_but_a_near_miss_does_not() {
+        for (x, expected) in [(51., 2), (52., 3)] {
+            let mut game = reinforced_board();
+            game.balls[0] = Ball {
+                prev_x: x,
+                prev_y: 31.,
+                ..ball_at(x + 5., 26., 5., -5.)
+            };
+            // Move diagonally past the bottom-right corner.
+            handle_block_collision(&mut game, false);
+            assert_eq!(game.blocks[0][0].hits_left, expected);
+        }
+    }
+
+    #[test]
+    fn diagonal_corner_hit_reflects_both_components_once() {
+        let mut game = reinforced_board();
+        game.balls[0] = Ball {
+            prev_x: 54.,
+            prev_y: 29.,
+            ..ball_at(53., 28., -1., -1.)
+        };
+        handle_block_collision(&mut game, false);
+        let b = &game.balls[0];
+        assert_approx_eq(b.velocity_x, 1.);
+        assert_approx_eq(b.velocity_y, 1.);
+        assert_approx_eq((b.x - 50.).hypot(b.y - 25.), b.radius);
+        handle_block_collision(&mut game, false);
+        assert_eq!(game.blocks[0][0].hits_left, 2);
+    }
+
+    #[test]
+    fn glancing_hit_uses_the_corner_normal_at_first_contact() {
+        let mut game = reinforced_board();
+        // The ball reaches the corner at (53, 29), with normal (3/5, 4/5).
+        game.balls[0] = Ball {
+            prev_x: 53.,
+            prev_y: 31.,
+            ..ball_at(53., 27., 0., -4.)
+        };
+        handle_block_collision(&mut game, false);
+        let b = &game.balls[0];
+        assert_approx_eq(b.velocity_x, 3.84);
+        assert_approx_eq(b.velocity_y, 1.12);
+        assert_approx_eq(speed(b.velocity_x, b.velocity_y), 4.);
+    }
+
+    #[test]
+    fn flat_seam_hits_the_face_before_the_adjacent_corner() {
+        let mut game = reinforced_board();
+        game.blocks[0][1] = game.blocks[0][0];
+        game.balls[0] = Ball {
+            prev_x: 51.,
+            prev_y: 31.,
+            ..ball_at(51., 29., 0., -2.)
+        };
+        handle_block_collision(&mut game, false);
+        assert_eq!(game.blocks[0][0].hits_left, 3);
+        assert_eq!(game.blocks[0][1].hits_left, 2);
+        let b = &game.balls[0];
+        assert_eq!((b.velocity_x, b.velocity_y), (0., 2.));
     }
 
     #[test]
