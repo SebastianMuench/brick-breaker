@@ -82,14 +82,13 @@ impl GameEntities {
 #[derive(Clone)]
 pub struct GameTextures {
     pub portraits: Texture2D,
-    pub mobile_pickups: Option<Texture2D>,
     pub pirates: draw::pirates::Art,
     pub rooms: draw::background::Rooms,
     pub paddle: Texture2D,
     pub paddle_outline: Option<Texture2D>,
     pub block: Texture2D,
     pub ball: Texture2D,
-    pickups: PickupTextures,
+    pub pickups: PickupTextures,
     pub fire_ball_effects: Vec<Texture2D>,
     pub upright_beer_bottle: Texture2D,
     pub kenner_puppet: Texture2D,
@@ -114,22 +113,14 @@ impl GameTextures {
             Texture2D::from_rgba8(w as u16, h as u16, &mask)
         });
         drop(image);
-        let mobile_pickups = if crate::touch_layout() {
-            let sheet = load_texture("assets/mobile-pickups.png").await.unwrap();
-            sheet.set_filter(macroquad::texture::FilterMode::Nearest);
-            Some(sheet)
-        } else {
-            None
-        };
         let portraits = load_texture("assets/expedition-heroes.png").await.unwrap();
         portraits.set_filter(macroquad::texture::FilterMode::Nearest);
-        let pirates = draw::pirates::Art::load().await;
+        let (pirates, box_art) = draw::pirates::Art::load().await;
         let kenner_puppet = load_texture("assets/kenner-puppet.png").await.unwrap();
         kenner_puppet.set_filter(macroquad::texture::FilterMode::Nearest);
         Self {
             portraits,
-            mobile_pickups,
-            pickups: PickupTextures::load(&pirates.box_art).await,
+            pickups: PickupTextures::load(box_art).await,
             pirates,
             rooms: draw::background::Rooms::load().await,
             paddle,

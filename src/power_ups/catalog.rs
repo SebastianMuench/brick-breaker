@@ -188,28 +188,103 @@ impl PowerUp {
     }
 }
 
+// Average fine details once at load time so they don't flicker during motion.
+fn mobile_icon(kind: PowerUp, image: &Image) -> Option<image::RgbaImage> {
+    let (w, h) = (image.width as u32, image.height as u32);
+    let source =
+        image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, image.bytes.as_slice()).unwrap();
+    // Longest edge in world units, including transparent padding.
+    let edge = match kind {
+        PowerUp::FireBall => return Some(fireball_icon(&source)),
+        PowerUp::ExtraBall => 52,
+        PowerUp::PaddleExpand => 65,
+        PowerUp::StickyPaddle => 68,
+        PowerUp::Grill => 62,
+        PowerUp::BeerFountain => 58,
+        PowerUp::ElDorado => 53,
+        PowerUp::VerraeterAnBord => 49,
+        _ => return None,
+    };
+    let longest = w.max(h);
+    let scaled = |n: u32| ((n * edge + longest / 2) / longest).max(1);
+    Some(image::imageops::thumbnail(&source, scaled(w), scaled(h)))
+}
+
 #[derive(Clone)]
-pub struct PickupTextures(Vec<Texture2D>);
+struct PickupArt {
+    original: Texture2D,
+    mobile: Option<Texture2D>,
+}
+
+#[derive(Clone)]
+pub struct PickupTextures(Vec<PickupArt>);
 
 impl PickupTextures {
-    pub async fn load(pirate_box: &Texture2D) -> Self {
+    pub async fn load(pirate_box: Image) -> Self {
         let mut textures = Vec::with_capacity(POWER_UP_CATALOG.len());
+        let touch = crate::touch_layout();
         for item in POWER_UP_CATALOG {
-            let texture = match item.icon {
-                Icon::PirateBox => pirate_box.clone(),
+            let loaded;
+            let image = match item.icon {
+                Icon::PirateBox => &pirate_box,
                 Icon::Image(path) | Icon::Pixel(path) => {
-                    let texture = load_texture(path).await.unwrap();
-                    if matches!(item.icon, Icon::Pixel(_)) {
-                        texture.set_filter(FilterMode::Nearest);
-                    }
-                    texture
+                    loaded = load_image(path).await.unwrap();
+                    &loaded
                 }
             };
-            textures.push(texture);
+            let original = Texture2D::from_image(image);
+            if !matches!(item.icon, Icon::Image(_)) {
+                original.set_filter(FilterMode::Nearest);
+            }
+            let mobile = if touch {
+                mobile_icon(item.power_up, image).map(|pixels| {
+                    Texture2D::from_rgba8(pixels.width() as u16, pixels.height() as u16, &pixels)
+                })
+            } else {
+                None
+            };
+            textures.push(PickupArt { original, mobile });
         }
         Self(textures)
     }
+
     pub fn get(&self, kind: PowerUp) -> &Texture2D {
-        &self.0[kind as usize]
+        &self.0[kind as usize].original
+    }
+
+    pub fn mobile(&self, kind: PowerUp) -> Option<&Texture2D> {
+        self.0[kind as usize].mobile.as_ref()
+    }
+}
+
+// Give the label more of the bottle's height at phone scale. The three
+// strips in fireball-power-up.png are the neck, label and glass base.
+fn fireball_icon(source: &image::ImageBuffer<image::Rgba<u8>, &[u8]>) -> image::RgbaImage {
+    use image::imageops::{crop_imm, replace, thumbnail};
+    let mut pixels = image::RgbaImage::new(34, 58);
+    for (top, height, y, rows) in [(34, 171, 0, 18), (205, 214, 18, 35), (419, 53, 53, 5)] {
+        let strip = crop_imm(source, 160, top, 192, height);
+        replace(&mut pixels, &thumbnail(&*strip, 34, rows), 0, y);
+    }
+    pixels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mobile_fireball_keeps_a_light_label_and_red_flame() {
+        let bottle = Image::from_file_with_format(
+            include_bytes!("../../assets/fireball-power-up.png"),
+            None,
+        )
+        .unwrap();
+        let icon = mobile_icon(PowerUp::FireBall, &bottle).unwrap();
+        assert_eq!(icon.dimensions(), (34, 58));
+        let label = icon.get_pixel(8, 39);
+        let flame = icon.get_pixel(12, 39);
+        assert!(label[1] > 200 && label[3] == 255);
+        assert!(flame[0] > 160 && flame[1] < 130 && flame[3] == 255);
     }
 }

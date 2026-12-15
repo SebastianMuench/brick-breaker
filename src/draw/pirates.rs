@@ -7,27 +7,28 @@ use macroquad::prelude::*;
 
 #[derive(Clone)]
 pub struct Art {
-    pub box_art: Texture2D,
     plank: Texture2D,
     crew: [Texture2D; 2],
 }
 
 impl Art {
-    pub async fn load() -> Self {
+    pub async fn load() -> (Self, Image) {
         let sheet = load_image("assets/verraeter-an-bord.png").await.unwrap();
         let sprite = |x, y, w, h| {
             let texture = Texture2D::from_image(&sheet.sub_image(Rect::new(x, y, w, h)));
             texture.set_filter(FilterMode::Nearest);
             texture
         };
-        Self {
-            box_art: sprite(94., 50., 488., 565.),
-            plank: sprite(736., 66., 395., 533.),
-            crew: [
-                sprite(48., 650., 540., 582.),
-                sprite(638., 672., 596., 561.),
-            ],
-        }
+        (
+            Self {
+                plank: sprite(736., 66., 395., 533.),
+                crew: [
+                    sprite(48., 650., 540., 582.),
+                    sprite(638., 672., 596., 561.),
+                ],
+            },
+            sheet.sub_image(Rect::new(94., 50., 488., 565.)),
+        )
     }
 }
 

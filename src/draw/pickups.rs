@@ -34,17 +34,17 @@ pub fn draw(
             super::lava_lamp::draw_lamp(texture, center, height, time, lamp_tint);
         }
         _ => {
-            let size = match display {
-                Display::Gallery { .. } => {
-                    texture.size() * (height / texture.height()).min(76. / texture.width())
-                }
-                Display::Falling { .. } => Vec2::from(kind.info().size),
+            let (texture, size) = match display {
+                Display::Gallery { .. } => (
+                    texture,
+                    texture.size() * (height / texture.height()).min(76. / texture.width()),
+                ),
+                Display::Falling { .. } => match textures.pickups.mobile(kind) {
+                    Some(icon) => (icon, mobile_size(icon.size(), super::board_aspect())),
+                    None => (texture, Vec2::from(kind.info().size)),
+                },
             };
             let pos = center - size / 2.;
-            let (texture, source) = match (display, &textures.mobile_pickups, mobile_frame(kind)) {
-                (Display::Falling { .. }, Some(sheet), Some(frame)) => (sheet, Some(frame)),
-                _ => (texture, None),
-            };
             draw_texture_ex(
                 texture,
                 pos.x,
@@ -52,7 +52,6 @@ pub fn draw(
                 tint,
                 DrawTextureParams {
                     dest_size: Some(size),
-                    source,
                     ..Default::default()
                 },
             );
@@ -60,17 +59,24 @@ pub fn draw(
     }
 }
 
-// Left to right in mobile-pickups.png. Animated items keep their own renderers.
-fn mobile_frame(kind: PowerUp) -> Option<Rect> {
-    let index = match kind {
-        PowerUp::ExtraBall => 0,
-        PowerUp::PaddleExpand => 1,
-        PowerUp::StickyPaddle => 2,
-        PowerUp::Grill => 3,
-        PowerUp::BeerFountain => 4,
-        PowerUp::ElDorado => 5,
-        PowerUp::VerraeterAnBord => 6,
-        _ => return None,
-    };
-    Some(Rect::new(index as f32 * 24., 0., 24., 24.))
+// Keep the artwork proportional on a stretched board without changing
+// its area in world units or the catalog's collision bounds.
+fn mobile_size(size: Vec2, aspect: f32) -> Vec2 {
+    let scale = aspect.sqrt();
+    vec2(size.x / scale, size.y * scale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mobile_art_keeps_its_proportions_in_both_orientations() {
+        let art = vec2(42., 53.);
+        for aspect in [320. / 416., 1., 548. / 358.] {
+            let size = mobile_size(art, aspect);
+            assert!((size.x * aspect / size.y - art.x / art.y).abs() < 0.001);
+            assert!((size.x * size.y - art.x * art.y).abs() < 0.001);
+        }
+    }
 }
