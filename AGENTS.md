@@ -55,6 +55,12 @@ changes, test navigation across pages and toggling a card on the last page.
 
 ## WebAssembly Integration
 
+For website updates, run `./scripts/sync-website.py` from the Seppong root.
+It builds release WASM, copies changed game files and assets, updates both
+cache keys and builds the website when files change. Use
+`./scripts/sync-website.py --check` to check for drift without writing to
+the website.
+
 Keep browser imports in `web/index.html` and the website's
 `../website/public/games/pong/index.html` compatible with the same WASM build.
 The website has its own loader and fullscreen target. Preserve those when
