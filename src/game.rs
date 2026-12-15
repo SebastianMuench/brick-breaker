@@ -408,6 +408,7 @@ impl Game {
         }
 
         match selected_option {
+            SettingOption::Language => {}
             SettingOption::Fullscreen => {
                 macroquad::window::set_fullscreen(self.settings.fullscreen);
             }
@@ -465,17 +466,14 @@ impl Game {
     }
 
     pub fn draw(&self) {
+        let lang = self.settings.language;
         match self.state {
             GameState::Minigame(session) => session.draw(self),
             GameState::Menu => {
-                draw_menu(self.ui.main_menu.selected_option(), &self.textures);
+                draw_menu(self.ui.main_menu.selected_option(), &self.textures, lang);
             }
             GameState::ItemOverview => {
-                draw_item_overview(
-                    &self.ui.gallery,
-                    &self.textures,
-                    &self.settings.enabled_items,
-                );
+                draw_item_overview(&self.ui.gallery, &self.textures, &self.settings);
             }
             GameState::Settings => {
                 draw_settings(&self.ui.settings_menu, &self.settings);
@@ -490,13 +488,14 @@ impl Game {
             GameState::Pause(selected) => {
                 self.draw_playing();
                 draw::set_ui_camera();
-                draw_pause(self.entities.level + 1, selected);
+                draw_pause(self.entities.level + 1, selected, lang);
             }
             GameState::GameOver | GameState::GameWon => {
                 draw::result::draw_result(
                     &self.entities,
                     matches!(self.state, GameState::GameWon),
                     self.ui.result,
+                    lang,
                 );
                 if matches!(self.state, GameState::GameWon) {
                     set_game_camera();
@@ -506,7 +505,7 @@ impl Game {
             GameState::LevelCleared => {
                 self.draw_playing();
                 draw::set_ui_camera();
-                draw::draw_level_cleared(self.entities.level + 1);
+                draw::draw_level_cleared(self.entities.level + 1, lang);
             }
         }
     }
@@ -640,6 +639,7 @@ impl Game {
         draw::background::shade();
         draw_game(self);
         draw::hud(
+            self.settings.language,
             self.entities.level + 1,
             self.entities
                 .blocks

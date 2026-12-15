@@ -7,6 +7,7 @@ fn smooth(t: f32) -> f32 {
 }
 
 pub(super) fn draw_kenner(game: &Game, time: f32) {
+    let lang = game.settings.language;
     if time >= 5. {
         return;
     }
@@ -68,7 +69,11 @@ pub(super) fn draw_kenner(game: &Game, time: f32) {
     }
     if time < 4.5 {
         let (caption, size, baseline) = match beat {
-            0 => ("Wer sieht noch was?", 30., top - 14.),
+            0 => (
+                lang.pick("Wer sieht noch was?", "Who can still see?"),
+                30.,
+                top - 14.,
+            ),
             1 => ("KENNER!", 60., 100.),
             2 => ("KENNER!", 87., 100.),
             _ => ("KEEEEENNER!!!", 110., 453.),

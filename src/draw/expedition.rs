@@ -1,4 +1,5 @@
 use super::arcade::*;
+use crate::settings::Language;
 use crate::{
     BLOCKS_W,
     game::Game,
@@ -108,21 +109,21 @@ pub fn input(c: &Challenge, g: &Game, press: Option<Vec2>) -> Input {
     Input::None
 }
 
-fn terrain(kind: Terrain) -> (Color, &'static str, [u8; 7]) {
+fn terrain(kind: Terrain, lang: Language) -> (Color, &'static str, [u8; 7]) {
     match kind {
         Terrain::Jungle => (
             color_u8!(38, 136, 82, 255),
-            "Dschungel",
+            lang.pick("Dschungel", "Jungle"),
             [3, 7, 14, 12, 4, 8, 16],
         ),
         Terrain::River => (
             color_u8!(25, 113, 179, 255),
-            "Fluss",
+            lang.pick("Fluss", "River"),
             [1, 2, 4, 8, 28, 28, 24],
         ),
         Terrain::Desert => (
             color_u8!(192, 103, 34, 255),
-            "Wüste",
+            lang.pick("Wüste", "Desert"),
             [14, 31, 27, 27, 27, 31, 14],
         ),
     }
@@ -134,7 +135,7 @@ fn symbol(p: Vec2, bits: [u8; 7], size: f32, color: Color) {
     pixels(&bits, a.x, a.y, size, color);
 }
 
-fn island(c: Challenge) {
+fn island(c: Challenge, lang: Language) {
     match layout() {
         Layout::Desktop => pixel_title("EL DORADO", -232., 4.),
         Layout::Portrait => pixel_title("EL DORADO", -237., 4.),
@@ -145,7 +146,7 @@ fn island(c: Challenge) {
     for i in 0..19 {
         let p = cell(i);
         let (kind, cost) = c.trek.tile(i);
-        let (fill, _, bits) = terrain(kind);
+        let (fill, _, bits) = terrain(kind, lang);
         let legal = c.trek.legal(c.focus, i);
         let edge = if !legal {
             INK
@@ -211,7 +212,7 @@ fn island(c: Challenge) {
     set_camera(&camera(viewport()));
     for (i, (kind, n)) in c.trek.hand.into_iter().enumerate() {
         let r = card(i);
-        let (color, name, bits) = terrain(kind);
+        let (color, name, bits) = terrain(kind, lang);
         let x = r.center().x;
         button_face(
             r,
@@ -256,18 +257,36 @@ fn island(c: Challenge) {
         } else {
             (0., 211.)
         };
-        label("Karte + Feld antippen", x, y, 16, WHITE);
-        label("Wechsel kostet den Rest.", x, y + 19., 16, PAPER);
+        label(
+            lang.pick("Karte + Feld antippen", "Tap a card and a tile"),
+            x,
+            y,
+            16,
+            WHITE,
+        );
+        label(
+            lang.pick("Wechsel kostet den Rest.", "Switching costs the rest."),
+            x,
+            y + 19.,
+            16,
+            PAPER,
+        );
     } else {
         label(
-            "Karte < >    Ziel hoch/runter    Enter",
+            lang.pick(
+                "Karte < >    Ziel hoch/runter    Enter",
+                "Card < >    Target up/down    Enter",
+            ),
             0.,
             207.,
             18,
             WHITE,
         );
         label(
-            "Tippe Karte + Feld. Wechsel kostet den Rest.",
+            lang.pick(
+                "Tippe Karte + Feld. Wechsel kostet den Rest.",
+                "Tap card + tile. Switching costs the rest.",
+            ),
             0.,
             226.,
             17,
@@ -276,7 +295,13 @@ fn island(c: Challenge) {
     }
     if c.phase == Phase::Lost {
         button_face(Rect::new(-159., -65., 318., 58.), INK, WOOD, false);
-        label("Kein Zug mehr möglich", 0., -37., 24, PAPER);
+        label(
+            lang.pick("Kein Zug mehr möglich", "No moves left"),
+            0.,
+            -37.,
+            24,
+            PAPER,
+        );
     }
 }
 
@@ -287,47 +312,65 @@ struct Face(
     Color,
     [u8; 7],
 );
-fn face(hero: Hero) -> Face {
+fn face(hero: Hero, lang: Language) -> Face {
     match hero {
         Hero::Lara => Face(
             "Lara O'Malley",
-            "Telekinesis",
-            ["Bälle nach oben", "+ Items anziehen", "für 10 Sekunden"],
+            lang.pick("Telekinese", "Telekinesis"),
+            lang.pick(
+                ["Bälle nach oben", "+ Items anziehen", "für 10 Sekunden"],
+                ["Launch balls", "+ attract items", "for 10 seconds"],
+            ),
             PURPLE,
             [4, 14, 31, 4, 4, 4, 4],
         ),
         Hero::Gertrude => Face(
             "Gertrude Everdeen",
-            "Unstoppable",
-            ["Durchschlage", "die nächsten", "6 Steine"],
+            lang.pick("Unaufhaltsam", "Unstoppable"),
+            lang.pick(
+                ["Durchschlage", "die nächsten", "6 Steine"],
+                ["Pierce through", "the next", "6 bricks"],
+            ),
             PURPLE,
             [8, 12, 6, 31, 6, 12, 8],
         ),
         Hero::Scrooge => Face(
             "Scrooge Bly",
-            "Gold Rush",
-            ["6 Steine geben", "je ein normales", "Item"],
+            lang.pick("Goldrausch", "Gold Rush"),
+            lang.pick(
+                ["6 Steine geben", "je ein normales", "Item"],
+                ["6 bricks drop", "one regular", "item each"],
+            ),
             ARCADE_GOLD,
-            terrain(Terrain::Desert).2,
+            terrain(Terrain::Desert, lang).2,
         ),
         Hero::Mary => Face(
             "Mary Ripley",
-            "Jungle Cleaver",
-            ["Zerstöre die", "6 stärksten", "Steine sofort"],
+            lang.pick("Buschmesser", "Jungle Cleaver"),
+            lang.pick(
+                ["Zerstöre die", "6 stärksten", "Steine sofort"],
+                ["Destroy the", "6 toughest", "bricks at once"],
+            ),
             GREEN,
-            terrain(Terrain::Jungle).2,
+            terrain(Terrain::Jungle, lang).2,
         ),
         Hero::Amelia => Face(
             "Amelia Lockheart",
-            "Triple Threat",
-            ["+3 Bälle, 3 s", "Feuerbälle und", "Autopilot"],
+            lang.pick("Dreifachschlag", "Triple Threat"),
+            lang.pick(
+                ["+3 Bälle, 3 s", "Feuerbälle und", "Autopilot"],
+                ["+3 balls, 3 s", "of fireballs", "and autopilot"],
+            ),
             WHITE,
             [4, 14, 4, 0, 10, 31, 10],
         ),
         Hero::Nathan => Face(
             "Nathan Cook",
-            "Three Wishes",
-            ["Wähle selbst", "3 Steine zum", "Zerstören"],
+            lang.pick("Drei Wünsche", "Three Wishes"),
+            lang.pick(
+                ["Wähle selbst", "3 Steine zum", "Zerstören"],
+                ["Choose", "3 bricks", "to destroy"],
+            ),
             PURPLE,
             [4, 14, 21, 31, 21, 14, 4],
         ),
@@ -335,11 +378,24 @@ fn face(hero: Hero) -> Face {
 }
 
 fn mobile_heroes(g: &Game, c: Challenge) {
+    let lang = g.settings.language;
     let wide = layout() == Layout::Wide;
     let y = if wide { -129. } else { -214. };
-    label("EL DORADO ERREICHT!", 0., y, 23, ARCADE_GOLD);
+    label(
+        lang.pick("EL DORADO ERREICHT!", "EL DORADO REACHED!"),
+        0.,
+        y,
+        23,
+        ARCADE_GOLD,
+    );
     if c.phase == Phase::Reveal {
-        label("Wähle deinen Helden!", 0., y + 23., 18, PAPER);
+        label(
+            lang.pick("Wähle deinen Helden!", "Choose your hero!"),
+            0.,
+            y + 23.,
+            18,
+            PAPER,
+        );
     }
     for (i, hero) in c.offer.into_iter().enumerate() {
         let selected = c.focus == i;
@@ -376,7 +432,7 @@ fn mobile_heroes(g: &Game, c: Challenge) {
                 continue;
             }
         }
-        let Face(name, ability, lines, _, bits) = face(hero);
+        let Face(name, ability, lines, _, bits) = face(hero, lang);
         button_face(r, if selected { ARCADE_GOLD } else { PANEL }, WOOD, false);
         draw_rectangle(r.x + 4., r.y + 4., r.w - 8., r.h - 8., INK);
         let x = if wide { r.center().x } else { r.x + 54. };
@@ -415,12 +471,25 @@ fn mobile_heroes(g: &Game, c: Challenge) {
 }
 
 fn heroes(g: &Game, c: Challenge) {
+    let lang = g.settings.language;
     if crate::touch_layout() {
         mobile_heroes(g, c);
         return;
     }
-    label("EL DORADO ERREICHT!", 0., -195., 32, ARCADE_GOLD);
-    label("Wähle deinen Helden!", 0., -156., 23, PAPER);
+    label(
+        lang.pick("EL DORADO ERREICHT!", "EL DORADO REACHED!"),
+        0.,
+        -195.,
+        32,
+        ARCADE_GOLD,
+    );
+    label(
+        lang.pick("Wähle deinen Helden!", "Choose your hero!"),
+        0.,
+        -156.,
+        23,
+        PAPER,
+    );
     let chosen = c.phase == Phase::Chosen;
     for i in 0..54 {
         let a = i as f32 * 2.4;
@@ -482,7 +551,7 @@ fn heroes(g: &Game, c: Challenge) {
             button_face(rect(width - 8., -110., 231.), PAPER, AMBER, false);
             continue;
         }
-        let Face(name, ability, lines, color, bits) = face(h);
+        let Face(name, ability, lines, color, bits) = face(h, lang);
         button_face(rect(118., -110., 231.), PAPER, AMBER, false);
         button_face(rect(114., -108., 35.), color, WOOD, false);
         for (row, part) in name.split_whitespace().enumerate() {
@@ -521,7 +590,10 @@ fn heroes(g: &Game, c: Challenge) {
     }
     if !chosen {
         label(
-            "Links/rechts + Enter oder Karte antippen",
+            lang.pick(
+                "Links/rechts + Enter oder Karte antippen",
+                "Left/right + Enter or tap a card",
+            ),
             0.,
             184.,
             18,
@@ -531,9 +603,10 @@ fn heroes(g: &Game, c: Challenge) {
 }
 
 pub fn draw(g: &Game, c: Challenge) {
+    let lang = g.settings.language;
     backdrop(true, c.age);
     match c.phase {
-        Phase::Travel | Phase::Lost => island(c),
+        Phase::Travel | Phase::Lost => island(c, lang),
         Phase::Reveal | Phase::Chosen => heroes(g, c),
         Phase::Target => {
             let top = if crate::touch_layout() {
@@ -542,14 +615,18 @@ pub fn draw(g: &Game, c: Challenge) {
                 -214.
             };
             label(
-                "THREE WISHES",
+                lang.pick("DREI WÜNSCHE", "THREE WISHES"),
                 0.,
                 top,
                 if crate::touch_layout() { 21 } else { 27 },
                 ARCADE_GOLD,
             );
             label(
-                &format!("Noch {} Wünsche", g.entities.heroes.wishes),
+                &format!(
+                    "{} {}",
+                    lang.pick("Wünsche übrig", "Wishes left"),
+                    g.entities.heroes.wishes
+                ),
                 0.,
                 top + if crate::touch_layout() { 21. } else { 33. },
                 19,
@@ -575,9 +652,12 @@ pub fn draw(g: &Game, c: Challenge) {
             }
             label(
                 if crate::touch_layout() {
-                    "Stein antippen"
+                    lang.pick("Stein antippen", "Tap a brick")
                 } else {
-                    "Stein antippen oder Pfeiltasten + Enter"
+                    lang.pick(
+                        "Stein antippen oder Pfeiltasten + Enter",
+                        "Tap a brick or use arrows + Enter",
+                    )
                 },
                 0.,
                 if crate::touch_layout() {

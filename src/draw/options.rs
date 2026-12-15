@@ -4,17 +4,20 @@ use crate::{
     game::GameTextures,
     menu::GalleryState,
     power_ups::{ItemInfo, POWER_UP_CATALOG},
-    settings::{GameSettings, SettingOption, SettingsMenuState},
+    settings::{GameSettings, Language, SettingOption, SettingsMenuState},
 };
 use macroquad::prelude::*;
 
-fn setting_row(index: usize) -> Rect {
-    if crate::touch_layout() {
-        let w = (viewport().w - 20.).min(408.);
-        let y = if layout() == Layout::Wide { -87. } else { -46. };
-        return Rect::new(-w / 2., y + index as f32 * 68., w, 56.);
+fn setting_row(view: Rect, layout: Layout, index: usize) -> Rect {
+    let w = if layout == Layout::Desktop {
+        328.
+    } else {
+        (view.w - 20.).min(408.)
+    };
+    if layout == Layout::Wide {
+        return Rect::new(-w / 2., -96. + index as f32 * 61., w, 52.);
     }
-    Rect::new(-164., -43. + index as f32 * 73., 328., 56.)
+    Rect::new(-w / 2., -46. + index as f32 * 68., w, 56.)
 }
 
 fn selector(row: Rect, previous: bool) -> Rect {
@@ -66,10 +69,11 @@ pub fn setting_at(point: Vec2) -> Option<(SettingOption, bool)> {
         .into_iter()
         .enumerate()
         .find_map(|(i, option)| {
-            setting_row(i).contains(point).then_some((
+            let row = setting_row(viewport(), layout(), i);
+            row.contains(point).then_some((
                 option,
                 if crate::touch_layout() {
-                    selector(setting_row(i), true).contains(point)
+                    selector(row, true).contains(point)
                 } else {
                     (40. ..65.).contains(&point.x)
                 },
@@ -115,27 +119,28 @@ pub fn back_at(point: Vec2) -> bool {
     back_button(view, layout()).contains(camera(view).screen_to_world(point))
 }
 
-fn draw_back() {
+fn draw_back(lang: Language) {
     let rect = back_button(viewport(), layout());
     let mid = button_face(rect, PANEL, BLACK, back_at(mouse_position().into()));
     pixels(&[0, 4, 8, 31, 8, 4, 0], rect.x + 13., mid - 10.5, 3., WHITE);
     if crate::touch_layout() {
-        label("Back", 9., mid, 21, WHITE);
+        label(lang.pick("Zurück", "Back"), 9., mid, 21, WHITE);
         return;
     }
-    label("Back", -15., mid, 22, WHITE);
+    label(lang.pick("Zurück", "Back"), -15., mid, 22, WHITE);
     draw_rectangle(19., mid - 11., 47., 22., INK);
     label("ESC", 42., mid, 16, MUTED);
 }
 
 pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
+    let lang = settings.language;
     let t = get_time() as f32;
     backdrop(true, t);
     if layout() == Layout::Wide {
-        pixel_title("SETTINGS", -134., 4.);
+        pixel_title(lang.pick("OPTIONEN", "SETTINGS"), -134., 4.);
     } else {
         pixel_title(
-            "SETTINGS",
+            lang.pick("OPTIONEN", "SETTINGS"),
             -208.,
             if crate::touch_layout() { 6. } else { 7. },
         );
@@ -152,7 +157,7 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
     }
     let hover = setting_at(mouse_position().into()).map(|(option, _)| option);
     for (i, option) in SettingOption::ALL.into_iter().enumerate() {
-        let rect = setting_row(i);
+        let rect = setting_row(viewport(), layout(), i);
         let (mid, text) = menu_button(
             rect,
             option == menu.selected_option(),
@@ -162,9 +167,9 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
             let prev = selector(rect, true);
             let next = selector(rect, false);
             let title = if option == SettingOption::ItemFrequency {
-                "Item rate"
+                lang.pick("Item-Rate", "Item rate")
             } else {
-                option.label()
+                option.label(lang)
             };
             label(title, (rect.x + prev.x) / 2., mid, 20, text);
             draw_rectangle(prev.x, mid - 22., next.right() - prev.x, 44., INK);
@@ -179,28 +184,52 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings) {
             label(">", next.center().x, mid, 24, ARCADE_GOLD);
             continue;
         }
-        draw_text(option.label(), rect.x + 14., mid + 7., 22., text);
+        draw_text(option.label(lang), rect.x + 14., mid + 7., 22., text);
         draw_rectangle(40., mid - 15., 110., 30., INK);
-        label(settings.value_label(option), 95., mid, 19, WHITE);
+        label(settings.value_label(option), 95., mid, 17, WHITE);
         label("<", 51., mid, 16, CORAL);
         label(">", 139., mid, 16, CORAL);
     }
     match layout() {
-        Layout::Portrait => label("Tap the arrows to change a setting", 0., 123., 17, WHITE),
-        Layout::Wide => label("Tap the arrows to change a setting", 0., 63., 16, WHITE),
-        Layout::Desktop => label("Tap a row or use Left and Right", 0., 123., 17, MUTED),
+        Layout::Portrait => label(
+            lang.pick(
+                "Zum Ändern Pfeile antippen",
+                "Tap the arrows to change a setting",
+            ),
+            0.,
+            166.,
+            17,
+            WHITE,
+        ),
+        Layout::Wide => {}
+        Layout::Desktop => label(
+            lang.pick(
+                "Zeile antippen oder Links/Rechts",
+                "Tap a row or use Left and Right",
+            ),
+            0.,
+            166.,
+            17,
+            MUTED,
+        ),
     }
-    draw_back();
+    draw_back(lang);
 }
 
-pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabled: &[PowerUp]) {
+pub fn draw_item_overview(
+    gallery: &GalleryState,
+    textures: &GameTextures,
+    settings: &GameSettings,
+) {
+    let lang = settings.language;
+    let enabled = &settings.enabled_items;
     let view = viewport();
     let half = half_height(view, gallery.layout);
     let t = get_time() as f32;
     backdrop(true, t);
     if gallery.layout != Layout::Wide {
         pixel_title(
-            "ITEM OVERVIEW",
+            lang.pick("ALLE ITEMS", "ITEM OVERVIEW"),
             -half + 8.,
             match gallery.layout {
                 Layout::Wide | Layout::Portrait => 4.,
@@ -217,7 +246,7 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
         15
     };
     for item in &POWER_UP_CATALOG[gallery.visible()] {
-        measure_text(item.name, None, typography(font_size).0, 1.);
+        measure_text(item.name(lang), None, typography(font_size).0, 1.);
     }
     let hover = item_at(gallery, mouse_position().into());
     for i in gallery.visible() {
@@ -254,9 +283,9 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
         let status = vec2(rect.right() - 19., mid - rect.h / 2. + 12.);
         draw_rectangle(status.x - 15., status.y - 8., 30., 16., INK);
         let (state, color) = if active {
-            ("ON", color_u8!(104, 235, 173, 255))
+            (lang.pick("AN", "ON"), color_u8!(104, 235, 173, 255))
         } else {
-            ("OFF", CORAL)
+            (lang.pick("AUS", "OFF"), CORAL)
         };
         label(
             state,
@@ -266,7 +295,7 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
             color,
         );
         label(
-            item.name,
+            item.name(lang),
             rect.center().x,
             mid + rect.h / 2. - 11.,
             font_size,
@@ -276,9 +305,12 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
     if crate::touch_layout() {
         let item = gallery.selected_item();
         let text = if item.power_up == PowerUp::StickyPaddle {
-            "Catches balls on the paddle. Lift to release."
+            lang.pick(
+                "Bälle kleben fest. Finger heben zum Lösen.",
+                "Catches balls on the paddle. Lift to release.",
+            )
         } else {
-            item.description
+            item.description(lang)
         };
         let wide = gallery.layout == Layout::Wide;
         wrapped(
@@ -290,7 +322,8 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
             WHITE,
         );
         let hint = format!(
-            "Tap to toggle   |   {} / {}",
+            "{}   |   {} / {}",
+            lang.pick("Zum Umschalten antippen", "Tap to toggle"),
             gallery.page() + 1,
             gallery.layout.page_count()
         );
@@ -300,10 +333,12 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
             label(&hint, 0., half - 74., 16, MUTED);
         }
     } else {
-        description(gallery.selected_item(), half - 132.);
+        description(gallery.selected_item(), lang, half - 132.);
         label(
             &format!(
-                "Tap or Space to toggle    |    Page {} / {}",
+                "{}    |    {} {} / {}",
+                lang.pick("Antippen oder Leertaste", "Tap or Space to toggle"),
+                lang.pick("Seite", "Page"),
                 gallery.page() + 1,
                 gallery.layout.page_count()
             ),
@@ -333,11 +368,11 @@ pub fn draw_item_overview(gallery: &GalleryState, textures: &GameTextures, enabl
             if enabled { INK } else { MUTED },
         );
     }
-    draw_back();
+    draw_back(lang);
 }
 
-fn description(item: &ItemInfo, y: f32) {
-    let text = item.description;
+fn description(item: &ItemInfo, lang: Language, y: f32) {
+    let text = item.description(lang);
     if measure_text(text, None, 17, 1.).width <= 366. {
         label(text, 0., y + 9., 17, WHITE);
     } else {
@@ -354,6 +389,24 @@ fn description(item: &ItemInfo, y: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settings_fit_above_back_button() {
+        for (layout, w, h) in [
+            (Layout::Desktop, 416., 480.),
+            (Layout::Portrait, 320., 480.),
+            (Layout::Wide, 496., 288.),
+        ] {
+            let view = Rect::new(-w / 2., -h / 2., w, h);
+            let mut bottom = view.y;
+            for i in 0..SettingOption::ALL.len() {
+                let row = setting_row(view, layout, i);
+                assert!(row.y > bottom && row.h >= 44.);
+                bottom = row.bottom() + 5.; // button shadow
+            }
+            assert!(bottom < back_button(view, layout).y);
+        }
+    }
+
     #[test]
     fn touch_selectors_have_distinct_targets() {
         let row = Rect::new(-150., -28., 300., 56.);

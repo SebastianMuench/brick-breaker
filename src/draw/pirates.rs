@@ -137,21 +137,22 @@ pub fn draw(game: &Game, c: Challenge) {
         tentacle(c.reach(), brick.y + brick.height * 0.5, c.elapsed);
         return;
     }
+    let lang = game.settings.language;
     let art = &game.textures.pirates;
     deck(c.elapsed);
     let reveal = matches!(c.phase, Phase::Reveal);
     let title = if !reveal {
-        "Wähle den Meuterer!"
+        lang.pick("Wähle den Meuterer!", "Pick the mutineer!")
     } else if c.won() {
-        "Meuterer entlarvt!"
+        lang.pick("Meuterer entlarvt!", "Mutineer exposed!")
     } else {
-        "Ein treues Crewmitglied!"
+        lang.pick("Ein treues Crewmitglied!", "A loyal crew member!")
     };
     let wide = layout() == Layout::Wide;
     let mobile = crate::touch_layout();
     if !wide {
         label(
-            "VERRÄTER AN BORD!",
+            lang.pick("VERRÄTER AN BORD!", "TRAITOR ON BOARD!"),
             0.,
             if mobile { -206. } else { -186. },
             20,
@@ -184,11 +185,15 @@ pub fn draw(game: &Game, c: Challenge) {
         draw_rectangle(rect.x + 4., rect.y + 4., rect.w - 8., rect.h - 43., INK);
         sprite(&art.crew[i], vec2(x, rect.center().y - 17.), rect.w - 10.);
         let name = if reveal {
-            if i == c.mutineer { "Meuterer" } else { "Crew" }
+            if i == c.mutineer {
+                lang.pick("Meuterer", "Mutineer")
+            } else {
+                "Crew"
+            }
         } else if i == 0 {
-            "Links"
+            lang.pick("Links", "Left")
         } else {
-            "Rechts"
+            lang.pick("Rechts", "Right")
         };
         label(
             name,
@@ -223,14 +228,17 @@ pub fn draw(game: &Game, c: Challenge) {
     button_face(Rect::new(-w / 2., y - h / 2., w, h), INK, BLACK, false);
     let hint = if !reveal {
         if mobile {
-            "Figur antippen"
+            lang.pick("Figur antippen", "Tap a character")
         } else {
-            "Antippen oder  <  >  und Enter"
+            lang.pick(
+                "Antippen oder  <  >  und Enter",
+                "Tap or use  <  >  and Enter",
+            )
         }
     } else if c.won() {
-        "Der Kraken greift an!"
+        lang.pick("Der Kraken greift an!", "The Kraken attacks!")
     } else {
-        "Zurück an Bord!"
+        lang.pick("Zurück an Bord!", "Back on board!")
     };
     label(hint, 0., y, if wide { 16 } else { 21 }, WHITE);
 }

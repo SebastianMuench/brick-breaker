@@ -26,6 +26,19 @@ See [Adding a power-up](README.md#adding-a-power-up) for the workflow.
   and the shared `GameState::Minigame` state. When several items land together,
   apply ordinary pickups in order and start only the first challenge.
 
+## Language and Gallery Text
+
+- German is the default. Use `GameSettings::language` and
+  `lang.pick(german, english)` for player-facing text, including minigames,
+  control hints and results. Check that pixel titles have glyphs for every
+  letter in both languages in `src/draw/arcade.rs`.
+- In `src/power_ups/catalog.rs`, supply `Localized(german, english)` for
+  both the name and description. Name cards after the collectible shown in
+  the artwork, such as Camel Balls. Describe what it does in the description.
+  Keep brand names unchanged and translate common object names.
+- Switch languages in Settings and check both languages for clipping on
+  desktop and touch layouts.
+
 ## Gameplay Verification
 
 Add focused tests for changed behavior, especially effect expiry, simultaneous

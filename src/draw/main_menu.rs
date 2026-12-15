@@ -1,4 +1,5 @@
 use super::arcade::*;
+use crate::settings::Language;
 use crate::{game::GameTextures, menu::MenuOption};
 use macroquad::prelude::*;
 
@@ -78,7 +79,7 @@ fn icon(option: MenuOption) -> [u8; 7] {
     }
 }
 
-pub fn draw_menu(selected: MenuOption, textures: &GameTextures) {
+pub fn draw_menu(selected: MenuOption, textures: &GameTextures, lang: Language) {
     let t = get_time() as f32;
     backdrop(true, t);
     let start = row(0, layout()).y;
@@ -104,7 +105,7 @@ pub fn draw_menu(selected: MenuOption, textures: &GameTextures) {
         let (mid, text) = menu_button(rect, selected == option, hovered == Some(option));
         pixels(&icon(option), rect.x + 18., mid - 10.5, 3., text);
         label(
-            option.label(),
+            option.label(lang),
             rect.center().x + if crate::touch_layout() { 10. } else { 0. },
             mid,
             25,
@@ -115,7 +116,10 @@ pub fn draw_menu(selected: MenuOption, textures: &GameTextures) {
     if crate::touch_layout() {
         if layout() == Layout::Wide {
             label(
-                "Drag to move. Lift to release sticky balls.",
+                lang.pick(
+                    "Zum Steuern ziehen. Für Klebebälle loslassen.",
+                    "Drag to move. Lift to release sticky balls.",
+                ),
                 0.,
                 viewport().h / 2. - 17.,
                 17,
@@ -123,14 +127,17 @@ pub fn draw_menu(selected: MenuOption, textures: &GameTextures) {
             );
         } else {
             label(
-                "Drag to move the paddle.",
+                lang.pick("Zum Steuern ziehen.", "Drag to move the paddle."),
                 0.,
                 (bottom + 31.).min(209.),
                 18,
                 WHITE,
             );
             label(
-                "Lift to release sticky balls.",
+                lang.pick(
+                    "Finger heben löst Klebebälle.",
+                    "Lift to release sticky balls.",
+                ),
                 0.,
                 (bottom + 54.).min(230.),
                 16,
@@ -139,9 +146,21 @@ pub fn draw_menu(selected: MenuOption, textures: &GameTextures) {
         }
         return;
     }
-    label("Tap or use arrows and Enter", 0., bottom + 25., 17, WHITE);
     label(
-        "Drag to move, lift to release sticky balls",
+        lang.pick(
+            "Antippen oder Pfeiltasten und Enter",
+            "Tap or use arrows and Enter",
+        ),
+        0.,
+        bottom + 25.,
+        17,
+        WHITE,
+    );
+    label(
+        lang.pick(
+            "Zum Steuern ziehen. Finger heben löst Klebebälle.",
+            "Drag to move, lift to release sticky balls",
+        ),
         0.,
         bottom + 45.,
         15,

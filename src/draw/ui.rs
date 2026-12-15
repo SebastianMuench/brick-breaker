@@ -1,5 +1,6 @@
 use super::arcade::*;
 use crate::menu::PauseAction;
+use crate::settings::Language;
 use macroquad::prelude::*;
 
 pub fn set_ui_camera() {
@@ -21,15 +22,27 @@ pub fn draw_pause_button() {
 pub(super) const HUD_WIDTH: i32 = 142;
 pub(super) const HUD_HEIGHT: i32 = 30;
 
-fn effects(h: &crate::power_ups::heroes::HeroEffects) -> [(&'static str, u8, &'static str); 4] {
+fn effects(
+    lang: Language,
+    h: &crate::power_ups::heroes::HeroEffects,
+) -> [(&'static str, u8, &'static str); 4] {
     [
-        ("PULL", h.magnet.ceil() as u8, "s"),
-        ("PIERCE", h.pierce, ""),
+        (lang.pick("SOG", "PULL"), h.magnet.ceil() as u8, "s"),
+        (lang.pick("DURCH", "PIERCE"), h.pierce, ""),
         ("GOLD", h.gold, ""),
         ("AUTO", h.auto.ceil() as u8, "s"),
     ]
 }
-pub fn hud(level: usize, remaining: usize, h: &crate::power_ups::heroes::HeroEffects) {
+pub fn hud(
+    lang: Language,
+    level: usize,
+    remaining: usize,
+    h: &crate::power_ups::heroes::HeroEffects,
+) {
+    let count = match lang {
+        Language::German => format!("NOCH {remaining:02}"),
+        Language::English => format!("{remaining:02} LEFT"),
+    };
     let screen = vec2(screen_width(), screen_height());
     if crate::touch_layout() {
         set_default_camera();
@@ -45,9 +58,9 @@ pub fn hud(level: usize, remaining: usize, h: &crate::power_ups::heroes::HeroEff
             INK,
         );
         let (x, y) = if wide { (44., 43.) } else { (113., 18.) };
-        label(&format!("{remaining:02} LEFT"), x, y, 16, WHITE);
+        label(&count, x, y, 16, WHITE);
         let mut i = 0;
-        for (name, value, suffix) in effects(h) {
+        for (name, value, suffix) in effects(lang, h) {
             if value == 0 {
                 continue;
             }
@@ -82,7 +95,7 @@ pub fn hud(level: usize, remaining: usize, h: &crate::power_ups::heroes::HeroEff
     // When the board reaches the top, stack effects below the score.
     let beside = (extent.x - crate::WORLD_W) / 2. >= HUD_WIDTH as f32;
     let (mut x, mut y) = if beside { (5., 29.) } else { (142., 5.) };
-    for (name, value, suffix) in effects(h) {
+    for (name, value, suffix) in effects(lang, h) {
         if value > 0 {
             draw_rectangle(x, y, 72., 20., INK);
             label(
@@ -109,7 +122,7 @@ pub fn hud(level: usize, remaining: usize, h: &crate::power_ups::heroes::HeroEff
         15,
         INK,
     );
-    label(&format!("{remaining:02} LEFT"), 101., y + 10., 15, WHITE);
+    label(&count, 101., y + 10., 15, WHITE);
 }
 
 fn panel(level: usize, title: &str, height: f32) {
@@ -126,16 +139,22 @@ fn panel(level: usize, title: &str, height: f32) {
     );
 }
 
-pub fn draw_level_cleared(level: usize) {
+pub fn draw_level_cleared(level: usize, lang: Language) {
     if crate::touch_layout() {
-        panel(level, "LEVEL CLEAR", 196.);
+        panel(level, lang.pick("GESCHAFFT", "LEVEL CLEAR"), 196.);
         let y = button_face(Rect::new(-135., 23., 270., 51.), ARCADE_GOLD, AMBER, false);
-        label("Tap to continue", 0., y, 23, INK);
+        label(lang.pick("Weiter", "Tap to continue"), 0., y, 23, INK);
         return;
     }
-    panel(level, "LEVEL CLEAR", 178.);
+    panel(level, lang.pick("GESCHAFFT", "LEVEL CLEAR"), 178.);
     let y = button_face(Rect::new(-139., 32., 278., 36.), ARCADE_GOLD, AMBER, false);
-    label("SPACE / TAP TO CONTINUE", 0., y, 21, INK);
+    label(
+        lang.pick("LEERTASTE ODER TIPPEN", "SPACE / TAP TO CONTINUE"),
+        0.,
+        y,
+        21,
+        INK,
+    );
 }
 
 fn pause_rows() -> impl Iterator<Item = (PauseAction, Rect)> {
@@ -159,16 +178,16 @@ pub fn pause_at(point: Vec2) -> Option<PauseAction> {
     pause_choice(camera(viewport()).screen_to_world(point))
 }
 
-pub fn draw_pause(level: usize, selected: PauseAction) {
+pub fn draw_pause(level: usize, selected: PauseAction, lang: Language) {
     panel(
         level,
-        "PAUSED",
+        lang.pick("PAUSE", "PAUSED"),
         if layout() == Layout::Wide { 276. } else { 320. },
     );
     let hover = pause_at(mouse_position().into());
     for (action, rect) in pause_rows() {
         let (y, color) = menu_button(rect, selected == action, hover == Some(action));
-        label(action.label(), 0., y, 27, color);
+        label(action.label(lang), 0., y, 27, color);
     }
 }
 

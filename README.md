@@ -44,6 +44,12 @@ Press Enter or Space to confirm, or Esc to return to the menu. A retry
 starts the current level after a loss and level one after a win. Each board starts
 with a fresh paddle and ball. Your item frequency setting carries over.
 
+## Language
+
+The game starts in German. Open **Einstellungen → Sprache** and tap the row
+or press Left or Right to switch to English. The change applies immediately
+and lasts until you close or reload the game.
+
 ## Item Overview
 
 Tap or click a card to toggle its power-up. With a keyboard, use the arrows
@@ -58,7 +64,8 @@ at the usual item frequency.
 
 1. Add an entry to the catalog in `src/power_ups/catalog.rs`. The catalog
    generates the PowerUp enum and defines gallery order, text, pickup texture,
-   hitbox size and placement. Use `centered: true` for a centered drop.
+   hitbox size and placement. Give the collectible a name and describe its
+   effect separately, both in German and English. Use `centered: true` for a centered drop.
    Weight 1 is standard. Relative weights only affect which enabled item drops
    after a brick passes the frequency check.
 2. Handle the new variant in `ActiveEffects::activate` in

@@ -1,6 +1,6 @@
 use crate::{
     power_ups::{ItemInfo, POWER_UP_CATALOG},
-    settings::SettingsMenuState,
+    settings::{Language, SettingsMenuState},
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -42,13 +42,13 @@ impl MenuOption {
     #[cfg(not(target_arch = "wasm32"))]
     pub const ALL: [Self; 4] = [Self::Play, Self::Settings, Self::ItemOverview, Self::Exit];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, lang: Language) -> &'static str {
         match self {
-            MenuOption::Play => "Play",
-            MenuOption::Settings => "Settings",
-            MenuOption::ItemOverview => "Item Overview",
+            MenuOption::Play => lang.pick("Spielen", "Play"),
+            MenuOption::Settings => lang.pick("Einstellungen", "Settings"),
+            MenuOption::ItemOverview => lang.pick("Item-Übersicht", "Item Overview"),
             #[cfg(not(target_arch = "wasm32"))]
-            MenuOption::Exit => "Exit",
+            MenuOption::Exit => lang.pick("Beenden", "Exit"),
         }
     }
 
@@ -163,11 +163,11 @@ impl PauseAction {
         Self::ALL[(index as isize + delta).rem_euclid(Self::ALL.len() as isize) as usize]
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, lang: Language) -> &'static str {
         match self {
-            Self::Resume => "Resume",
-            Self::Restart => "Restart Level",
-            Self::Menu => "Main Menu",
+            Self::Resume => lang.pick("Weiter", "Resume"),
+            Self::Restart => lang.pick("Level neu starten", "Restart Level"),
+            Self::Menu => lang.pick("Hauptmenü", "Main Menu"),
         }
     }
 }

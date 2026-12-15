@@ -1,31 +1,55 @@
 use crate::{entities::PowerUp, power_ups::POWER_UP_CATALOG};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Language {
+    #[default]
+    German,
+    English,
+}
+
+impl Language {
+    pub fn pick<T>(self, german: T, english: T) -> T {
+        match self {
+            Self::German => german,
+            Self::English => english,
+        }
+    }
+
+    fn toggle(&mut self) {
+        *self = self.pick(Self::English, Self::German);
+    }
+}
+
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum SettingOption {
     Fullscreen,
     ItemFrequency,
+    Language,
 }
 
 impl SettingOption {
-    pub const ALL: [Self; 2] = [Self::Fullscreen, Self::ItemFrequency];
+    pub const ALL: [Self; 3] = [Self::Fullscreen, Self::ItemFrequency, Self::Language];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, lang: Language) -> &'static str {
         match self {
-            Self::Fullscreen => "Fullscreen",
-            Self::ItemFrequency => "Item Frequency",
+            Self::Language => lang.pick("Sprache", "Language"),
+            Self::Fullscreen => lang.pick("Vollbild", "Fullscreen"),
+            Self::ItemFrequency => lang.pick("Item-Häufigkeit", "Item Frequency"),
         }
     }
 
     pub fn next(self) -> Self {
         match self {
             Self::Fullscreen => Self::ItemFrequency,
-            Self::ItemFrequency => Self::Fullscreen,
+            Self::ItemFrequency => Self::Language,
+            Self::Language => Self::Fullscreen,
         }
     }
 
     pub fn previous(self) -> Self {
         match self {
-            Self::Fullscreen => Self::ItemFrequency,
+            Self::Fullscreen => Self::Language,
+            Self::Language => Self::ItemFrequency,
             Self::ItemFrequency => Self::Fullscreen,
         }
     }
@@ -39,11 +63,11 @@ pub enum ItemFrequency {
 }
 
 impl ItemFrequency {
-    pub fn label(self) -> &'static str {
+    pub fn label(self, lang: Language) -> &'static str {
         match self {
-            Self::Low => "LOW",
+            Self::Low => lang.pick("NIEDRIG", "LOW"),
             Self::Normal => "NORMAL",
-            Self::High => "HIGH",
+            Self::High => lang.pick("HOCH", "HIGH"),
         }
     }
 
@@ -75,6 +99,7 @@ impl ItemFrequency {
 #[derive(Clone)]
 pub struct GameSettings {
     pub enabled_items: Vec<PowerUp>,
+    pub language: Language,
     pub fullscreen: bool,
     pub item_frequency: ItemFrequency,
 }
@@ -83,6 +108,7 @@ impl Default for GameSettings {
     fn default() -> Self {
         Self {
             enabled_items: POWER_UP_CATALOG.iter().map(|item| item.power_up).collect(),
+            language: Language::default(),
             fullscreen: false,
             item_frequency: ItemFrequency::Normal,
         }
@@ -99,20 +125,23 @@ impl GameSettings {
     }
 
     pub fn value_label(&self, option: SettingOption) -> &'static str {
+        let lang = self.language;
         match option {
+            SettingOption::Language => lang.pick("Deutsch", "English"),
             SettingOption::Fullscreen => {
                 if self.fullscreen {
-                    "ON"
+                    lang.pick("AN", "ON")
                 } else {
-                    "OFF"
+                    lang.pick("AUS", "OFF")
                 }
             }
-            SettingOption::ItemFrequency => self.item_frequency.label(),
+            SettingOption::ItemFrequency => self.item_frequency.label(lang),
         }
     }
 
     pub fn select_next_value(&mut self, option: SettingOption) {
         match option {
+            SettingOption::Language => self.language.toggle(),
             SettingOption::Fullscreen => self.fullscreen = !self.fullscreen,
             SettingOption::ItemFrequency => {
                 self.item_frequency = self.item_frequency.next();
@@ -122,6 +151,7 @@ impl GameSettings {
 
     pub fn select_previous_value(&mut self, option: SettingOption) {
         match option {
+            SettingOption::Language => self.language.toggle(),
             SettingOption::Fullscreen => self.fullscreen = !self.fullscreen,
             SettingOption::ItemFrequency => {
                 self.item_frequency = self.item_frequency.previous();
@@ -194,6 +224,24 @@ mod tests {
                 .filter(|b| b.hits_left > 0)
                 .all(|b| b.power_up == Some(PowerUp::Pool))
         );
+    }
+
+    #[test]
+    fn language_defaults_to_german_and_switches_both_ways() {
+        let mut settings = GameSettings::default();
+        let mut menu = SettingsMenuState::default();
+        menu.select_previous();
+        let option = menu.selected_option();
+        assert!(option == SettingOption::Language);
+        assert_eq!(settings.value_label(option), "Deutsch");
+        settings.select_next_value(option);
+        assert_eq!(settings.value_label(option), "English");
+        assert_eq!(settings.value_label(SettingOption::Fullscreen), "OFF");
+        settings.select_previous_value(option);
+        assert_eq!(settings.language, Language::German);
+        assert_eq!(settings.value_label(SettingOption::Fullscreen), "AUS");
+        menu.select_next();
+        assert!(menu.selected_option() == SettingOption::Fullscreen);
     }
 
     #[test]

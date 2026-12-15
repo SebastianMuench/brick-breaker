@@ -1,4 +1,5 @@
 use super::arcade::*;
+use crate::settings::Language;
 use crate::{game::GameEntities, levels::LEVEL_COUNT, menu::ResultAction};
 use macroquad::prelude::*;
 
@@ -118,20 +119,20 @@ fn button(
     label(title, -39., mid, 27, text);
 }
 
-pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
+pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction, lang: Language) {
     let t = get_time() as f32;
     backdrop(won, t);
     let (title, action, accent, shadow) = if won {
         (
-            "VICTORY!",
-            "Play again",
+            lang.pick("SIEG!", "VICTORY!"),
+            lang.pick("Nochmal", "Play again"),
             ARCADE_GOLD,
             color_u8!(193, 99, 21, 255),
         )
     } else {
         (
-            "GAME OVER",
-            "Retry level",
+            lang.pick("VERLOREN", "GAME OVER"),
+            lang.pick("Level neu", "Retry level"),
             CORAL,
             color_u8!(167, 41, 71, 255),
         )
@@ -145,7 +146,10 @@ pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
     label(title, 0., y + 4., size, shadow);
     label(title, 0., y, size, accent);
     let summary = if won {
-        format!("All {LEVEL_COUNT} levels cleared!")
+        match lang {
+            Language::German => format!("Alle {LEVEL_COUNT} Level geschafft!"),
+            Language::English => format!("All {LEVEL_COUNT} levels cleared!"),
+        }
     } else {
         let left = entities
             .blocks
@@ -153,11 +157,17 @@ pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
             .flatten()
             .filter(|b| b.hits_left > 0)
             .count();
-        let noun = if left == 1 { "block" } else { "blocks" };
-        format!(
-            "Level {} of {LEVEL_COUNT}   /   {left} {noun} left",
-            entities.level + 1
-        )
+        let level = entities.level + 1;
+        match lang {
+            Language::German => {
+                let noun = if left == 1 { "Stein" } else { "Steine" };
+                format!("Level {level}/{LEVEL_COUNT}   /   Noch {left} {noun}")
+            }
+            Language::English => {
+                let noun = if left == 1 { "block" } else { "blocks" };
+                format!("Level {level} of {LEVEL_COUNT}   /   {left} {noun} left")
+            }
+        }
     };
     label(
         &summary,
@@ -188,7 +198,7 @@ pub fn draw_result(entities: &GameEntities, won: bool, selected: ResultAction) {
     );
     button(
         menu,
-        "Main menu",
+        lang.pick("Hauptmenü", "Main menu"),
         if selected == ResultAction::Menu {
             "ENTER"
         } else {
