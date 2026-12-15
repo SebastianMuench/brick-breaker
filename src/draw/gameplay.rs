@@ -18,13 +18,13 @@ const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
 pub fn draw_game(game: &Game) {
     let color = get_color(game);
 
-    if let Some(pool) = &game.active.pool {
+    if let Some(pool) = &game.world.active.pool {
         super::pool::draw_pool(pool);
     }
     draw_player(game, color);
-    super::lava_lamp::draw_blobs(&game.entities.lava_lamp);
+    super::lava_lamp::draw_blobs(&game.world.entities.lava_lamp);
 
-    for (j, row) in game.entities.blocks.iter().enumerate().take(BLOCKS_H) {
+    for (j, row) in game.world.entities.blocks.iter().enumerate().take(BLOCKS_H) {
         for (i, block) in row.iter().enumerate().take(BLOCKS_W) {
             if block.hits_left > 0 {
                 let crate::entities::BlockCoordinates {
@@ -32,8 +32,8 @@ pub fn draw_game(game: &Game) {
                     y,
                     width: block_width,
                     height: block_height,
-                } = game.entities.grid.block_rect(i, j);
-                let grill_active = game.active.grill_end_time > 0.0;
+                } = game.world.entities.grid.block_rect(i, j);
+                let grill_active = game.world.active.grill_end_time > 0.0;
                 let texture = if grill_active {
                     &game.textures.charcoal_block_sheet
                 } else {
@@ -43,8 +43,9 @@ pub fn draw_game(game: &Game) {
                     let frame_width = game.textures.charcoal_block_sheet.width()
                         / CHARCOAL_BLOCK_FRAME_COUNT as f32;
                     let frame_height = game.textures.charcoal_block_sheet.height();
-                    let frame = ((game.timers.now / CHARCOAL_BLOCK_FRAME_TIME) as usize + i + j)
-                        % CHARCOAL_BLOCK_FRAME_COUNT;
+                    let frame =
+                        ((game.world.timers.now / CHARCOAL_BLOCK_FRAME_TIME) as usize + i + j)
+                            % CHARCOAL_BLOCK_FRAME_COUNT;
 
                     Some(TextureRect::new(
                         frame as f32 * frame_width,
@@ -57,7 +58,7 @@ pub fn draw_game(game: &Game) {
                 };
 
                 let tint = match block.hits_left {
-                    _ if grill_active || game.active.rainbow_mode_end_time > 0. => color,
+                    _ if grill_active || game.world.active.rainbow_mode_end_time > 0. => color,
                     2 => Color::from_rgba(80, 195, 255, 255),
                     3 => Color::from_rgba(255, 186, 60, 255),
                     _ => color,
@@ -115,11 +116,12 @@ pub fn draw_game(game: &Game) {
         }
     }
 
-    if let Some(effect) = &game.active.partybox {
+    if let Some(effect) = &game.world.active.partybox {
         super::partybox::draw_partybox(game.textures.power_up(PowerUp::PartyBox), effect);
     }
 
     if let Some((time, caption)) = game
+        .world
         .active
         .toast
         .as_ref()
@@ -128,14 +130,14 @@ pub fn draw_game(game: &Game) {
         super::toast::draw_toast(&game.textures.toast_sheet, time, caption);
     }
 
-    if game.active.beamer_remaining > 0. {
+    if game.world.active.beamer_remaining > 0. {
         super::beamer::draw_beamer(game);
     }
 
-    game.entities.effects.draw(false);
+    game.effects.draw(false);
     // Keep the cap round even when the board is wider than it is tall.
     let aspect = board_aspect();
-    for ball in game.entities.balls.iter() {
+    for ball in game.world.entities.balls.iter() {
         if ball.slow_remaining > 0. && !ball.is_held() {
             let alpha = (ball.slow_remaining * 6.).min(1.);
             macroquad::shapes::draw_circle_lines(
@@ -179,8 +181,8 @@ pub fn draw_game(game: &Game) {
         }
     }
 
-    for power_up in game.entities.falling_power_ups.iter() {
-        game.entities.effects.glow(power_up);
+    for power_up in game.world.entities.falling_power_ups.iter() {
+        game.effects.glow(power_up);
         let center = vec2(
             power_up.x + power_up.width / 2.,
             power_up.y + power_up.height / 2.,
@@ -190,21 +192,21 @@ pub fn draw_game(game: &Game) {
             power_up.power_up,
             center,
             power_up.height,
-            game.timers.now as f32,
+            game.world.timers.now as f32,
             super::pickups::Display::Falling { tint: color },
         );
     }
-    if let Some(effect) = &game.active.kenner {
+    if let Some(effect) = &game.world.active.kenner {
         super::kenner::draw_kenner(game, effect.elapsed);
     }
 }
 
 fn draw_player(game: &Game, color: Color) {
-    if game.active.beer_fountain_end_time > 0.0 {
+    if game.world.active.beer_fountain_end_time > 0.0 {
         super::fountain::draw_beer_fountain(game, color);
     } else {
         if let Some(outline) = &game.textures.paddle_outline {
-            let paddle = &game.entities.player;
+            let paddle = &game.world.entities.player;
             let size = vec2(paddle.width, paddle.height);
             for (dx, dy) in [(-2., 0.), (2., 0.), (0., -2.), (0., 2.)] {
                 draw_texture_ex(
@@ -221,13 +223,13 @@ fn draw_player(game: &Game, color: Color) {
         }
         draw_texture_ex(
             &game.textures.paddle,
-            game.entities.player.x,
-            game.entities.player.y,
+            game.world.entities.player.x,
+            game.world.entities.player.y,
             color,
             DrawTextureParams {
                 dest_size: Some(Vec2::new(
-                    game.entities.player.width,
-                    game.entities.player.height,
+                    game.world.entities.player.width,
+                    game.world.entities.player.height,
                 )),
                 ..Default::default()
             },
@@ -305,8 +307,8 @@ pub fn set_game_camera() {
 }
 
 fn get_color(game: &Game) -> Color {
-    if game.active.rainbow_mode_end_time > 0.0 {
-        let t = game.timers.now as f32;
+    if game.world.active.rainbow_mode_end_time > 0.0 {
+        let t = game.world.timers.now as f32;
         Color::new(
             (t * 2.0).sin() * 0.5 + 0.5,
             (t * 2.0 + 2.0).sin() * 0.5 + 0.5,

@@ -1,4 +1,4 @@
-use crate::draw::particles::{Effects, Wall};
+use crate::events::{GameEvent, Wall};
 use macroquad::prelude::*;
 
 use crate::{
@@ -6,7 +6,7 @@ use crate::{
     entities::{
         Ball, BallEffect, Block, BlockCoordinates, FallingPowerUp, PowerUp, Rect as EntityRect,
     },
-    game::{Game, GameEntities},
+    world::GameEntities,
 };
 
 const PADDLE_ENGLISH_STRENGTH: f32 = 0.45;
@@ -54,7 +54,7 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
                         block,
                         rect,
                         pierce,
-                        &mut entities.effects,
+                        &mut entities.events,
                         &mut entities.falling_power_ups,
                         &mut entities.heroes,
                     );
@@ -74,7 +74,7 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
                 block,
                 entities.grid.block_rect(i, j),
                 fire,
-                &mut entities.effects,
+                &mut entities.events,
                 &mut entities.falling_power_ups,
                 &mut entities.heroes,
             );
@@ -97,11 +97,11 @@ pub fn update_lava_lamp(entities: &mut GameEntities, dt: f32, fountain: bool) {
                         block,
                         rect,
                         false,
-                        &mut entities.effects,
+                        &mut entities.events,
                         &mut entities.falling_power_ups,
                         &mut entities.heroes,
                     );
-                    entities.effects.lava_splash(pos);
+                    entities.events.push(GameEvent::LavaSplash(pos));
                     return true;
                 }
             }
@@ -117,7 +117,7 @@ pub fn destroy_block(entities: &mut GameEntities, row: usize, column: usize) {
             block,
             entities.grid.block_rect(column, row),
             true,
-            &mut entities.effects,
+            &mut entities.events,
             &mut entities.falling_power_ups,
             &mut entities.heroes,
         );
@@ -128,14 +128,21 @@ fn hit_block(
     block: &mut Block,
     rect: BlockCoordinates,
     fire: bool,
-    effects: &mut Effects,
+    events: &mut Vec<GameEvent>,
     drops: &mut Vec<FallingPowerUp>,
     heroes: &mut crate::power_ups::heroes::HeroEffects,
 ) {
-    effects.hit(rect, block.hits_left, fire);
-    block.hits_left = if fire { 0 } else { block.hits_left - 1 };
+    let hits_before = block.hits_left;
+    block.hits_left = if fire { 0 } else { hits_before - 1 };
     if block.hits_left == 0 {
+        events.push(GameEvent::BrickDestroyed {
+            rect,
+            hits_before,
+            piercing: fire,
+        });
         spawn_falling_power_up(drops, rect, heroes.drop_for(block.power_up.take()));
+    } else {
+        events.push(GameEvent::BrickDamaged { rect, hits_before });
     }
 }
 
@@ -199,32 +206,32 @@ fn block_collides(x: f32, y: f32, radius: f32, block: &BlockCoordinates) -> bool
         && y - radius < block.y + block.height
 }
 
-pub fn handle_site_collision(game: &mut Game) {
-    for ball in game.entities.balls.iter_mut() {
+pub fn handle_side_collision(entities: &mut GameEntities) {
+    for ball in entities.balls.iter_mut() {
         if ball.is_held() {
             continue;
         }
 
         if ball.x - ball.radius <= 0.0 {
-            game.entities.effects.wall(Wall::Left);
+            entities.events.push(GameEvent::WallHit(Wall::Left));
             ball.velocity_x = ball.velocity_x.abs();
             ball.x = ball.radius;
         } else if ball.x + ball.radius >= WORLD_W {
-            game.entities.effects.wall(Wall::Right);
+            entities.events.push(GameEvent::WallHit(Wall::Right));
             ball.velocity_x = -ball.velocity_x.abs();
             ball.x = WORLD_W - ball.radius;
         }
     }
 }
 
-pub fn handle_top_collision(game: &mut Game) {
-    for ball in game.entities.balls.iter_mut() {
+pub fn handle_top_collision(entities: &mut GameEntities) {
+    for ball in entities.balls.iter_mut() {
         if ball.is_held() {
             continue;
         }
 
         if ball.y - ball.radius <= 0.0 {
-            game.entities.effects.wall(Wall::Top);
+            entities.events.push(GameEvent::WallHit(Wall::Top));
             ball.velocity_y = ball.velocity_y.abs();
             ball.y = ball.radius;
         }
@@ -289,29 +296,24 @@ fn handle_ball_paddle_collision(
     false
 }
 
-pub fn handle_paddle_collision(game: &mut Game) {
-    let paddle_hitbox = game
-        .entities
-        .player
-        .active_hitbox(game.active.beer_fountain_end_time > 0.0);
-    let paddle_velocity_x = game.entities.player.velocity_x;
-    let sticky_active = game.entities.player.has_sticky_effect();
+pub fn handle_paddle_collision(entities: &mut GameEntities, fountain: bool) {
+    let paddle_hitbox = entities.player.active_hitbox(fountain);
+    let paddle_velocity_x = entities.player.velocity_x;
+    let sticky_active = entities.player.has_sticky_effect();
 
-    for ball in game.entities.balls.iter_mut() {
+    for ball in entities.balls.iter_mut() {
         if handle_ball_paddle_collision(ball, paddle_hitbox, paddle_velocity_x, sticky_active) {
-            game.entities.effects.paddle(vec2(ball.x, paddle_hitbox.y));
+            entities
+                .events
+                .push(GameEvent::PaddleHit(vec2(ball.x, paddle_hitbox.y)));
         }
     }
 }
 
-pub fn handle_beer_fountain_collision(game: &mut Game) {
-    if game.active.beer_fountain_end_time <= 0.0 {
-        return;
-    }
+pub fn handle_beer_fountain_collision(entities: &mut GameEntities) {
+    let fountain_hitbox = entities.player.beer_fountain_hitbox();
 
-    let fountain_hitbox = game.entities.player.beer_fountain_hitbox();
-
-    for ball in game.entities.balls.iter_mut() {
+    for ball in entities.balls.iter_mut() {
         if ball.is_held() {
             continue;
         }
@@ -338,10 +340,10 @@ fn ball_overlaps_rect(ball: &Ball, rect: &EntityRect) -> bool {
     distance_x * distance_x + distance_y * distance_y <= ball.radius * ball.radius
 }
 
-pub fn release_sticky_balls(game: &mut Game) {
-    let paddle_velocity_x = game.entities.player.velocity_x;
+pub fn release_sticky_balls(entities: &mut GameEntities) {
+    let paddle_velocity_x = entities.player.velocity_x;
 
-    for ball in game.entities.balls.iter_mut() {
+    for ball in entities.balls.iter_mut() {
         release_sticky_ball(ball, paddle_velocity_x);
     }
 }
@@ -420,6 +422,18 @@ mod tests {
                 usize::from(remaining == 0)
             );
         }
+        assert!(matches!(
+            entities.events.as_slice(),
+            [
+                GameEvent::BrickDamaged { hits_before: 3, .. },
+                GameEvent::BrickDamaged { hits_before: 2, .. },
+                GameEvent::BrickDestroyed {
+                    hits_before: 1,
+                    piercing: false,
+                    ..
+                }
+            ]
+        ));
     }
 
     #[test]

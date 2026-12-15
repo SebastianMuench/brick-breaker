@@ -1,3 +1,4 @@
+use super::BallModifier;
 use crate::{WORLD_H, WORLD_W, entities::Ball};
 use macroquad::math::{Vec2, vec2};
 
@@ -28,8 +29,10 @@ impl PartyBox {
                 .then(|| (SPEAKERS[i % 2], age * SPEED))
         })
     }
+}
 
-    pub fn advance(&mut self, dt: f32, balls: &mut [Ball]) {
+impl BallModifier for PartyBox {
+    fn advance(&mut self, dt: f32, balls: &mut [Ball]) {
         self.elapsed += dt;
         for (center, radius) in self.waves() {
             for ball in balls.iter_mut().filter(|b| !b.is_held()) {
@@ -45,7 +48,7 @@ impl PartyBox {
         }
     }
 
-    pub fn finished(&self) -> bool {
+    fn finished(&self) -> bool {
         self.elapsed >= (PULSES - 1) as f32 * INTERVAL + TRAVEL
     }
 }

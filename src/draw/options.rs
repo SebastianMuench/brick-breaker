@@ -1,7 +1,7 @@
 use super::arcade::*;
 use crate::{
+    assets::GameTextures,
     entities::PowerUp,
-    game::GameTextures,
     menu::GalleryState,
     power_ups::{ItemInfo, POWER_UP_CATALOG},
     settings::{GameSettings, GameSpeed, Language, SettingOption, SettingsMenuState},

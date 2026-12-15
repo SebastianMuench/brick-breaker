@@ -3,19 +3,16 @@ use macroquad::prelude::*;
 use crate::{
     WORLD_H,
     entities::{
-        BEER_FOUNTAIN_DURATION_SECONDS, Ball, BallEffect, FallingPowerUp, GRILL_DURATION_SECONDS,
-        PaddleEffect, PowerUp, Rect as EntityRect,
+        BEER_FOUNTAIN_DURATION_SECONDS, Ball, FallingPowerUp, GRILL_DURATION_SECONDS, PaddleEffect,
+        PowerUp, Rect as EntityRect,
     },
-    game::GameEntities,
+    events::GameEvent,
     minigames::Minigame,
     settings::GameSettings,
+    world::GameEntities,
 };
 
-use super::{
-    partybox::PartyBox,
-    pool::Pool,
-    toast::{DURATION, Toast},
-};
+use super::{BallModifier, fire_ball, partybox::PartyBox, pool::Pool, toast::Toast};
 
 #[derive(Clone, Default)]
 pub struct ActiveEffects {
@@ -39,24 +36,10 @@ impl ActiveEffects {
     }
 
     pub fn after_movement(&mut self, balls: &mut [Ball], step: f32, dt: f32) {
-        if let Some(partybox) = &mut self.partybox {
-            partybox.advance(step, balls);
-            if partybox.finished() {
-                self.partybox = None;
-            }
-        }
-        if let Some(toast) = &mut self.toast {
-            toast.advance(dt, balls);
-            if toast.elapsed >= DURATION {
-                self.toast = None;
-            }
-        }
-        if let Some(pool) = &mut self.pool {
-            pool.advance(dt, balls);
-            if pool.finished() {
-                self.pool = None;
-            }
-        }
+        // Waves use real gameplay time. The other bonuses follow the level clock.
+        advance_modifier(&mut self.partybox, step, balls);
+        advance_modifier(&mut self.toast, dt, balls);
+        advance_modifier(&mut self.pool, dt, balls);
     }
 
     pub fn collect(
@@ -64,20 +47,19 @@ impl ActiveEffects {
         entities: &mut GameEntities,
         settings: &GameSettings,
         now: f64,
-        fire_ball_effect_frame_count: usize,
     ) -> Option<Minigame> {
         let paddle_hitbox = entities
             .player
             .active_hitbox(self.beer_fountain_end_time > 0.0);
 
-        let mut collected_power_ups = Vec::new();
+        let first_pickup = entities.events.len();
 
         entities.falling_power_ups.retain(|power_up| {
             if power_up_collides_with_paddle(power_up, paddle_hitbox) {
-                entities
-                    .effects
-                    .pickup(vec2(power_up.x + power_up.width / 2., paddle_hitbox.y));
-                collected_power_ups.push(power_up.power_up);
+                entities.events.push(GameEvent::PowerUpCollected {
+                    power_up: power_up.power_up,
+                    position: vec2(power_up.x + power_up.width / 2., paddle_hitbox.y),
+                });
                 false
             } else {
                 power_up.y <= WORLD_H
@@ -85,15 +67,13 @@ impl ActiveEffects {
         });
 
         let mut session = None;
-        for power_up in collected_power_ups {
+        // Snapshot the range so activation can append events without replaying them.
+        for index in first_pickup..entities.events.len() {
+            let GameEvent::PowerUpCollected { power_up, .. } = entities.events[index] else {
+                continue;
+            };
             // Apply ordinary pickups even when several boxes land in the same frame.
-            let request = self.activate(
-                entities,
-                settings,
-                now,
-                power_up,
-                fire_ball_effect_frame_count,
-            );
+            let request = self.activate(entities, settings, now, power_up);
             session = session.or(request);
         }
         session
@@ -105,7 +85,6 @@ impl ActiveEffects {
         settings: &GameSettings,
         now: f64,
         power_up: PowerUp,
-        fire_ball_effect_frame_count: usize,
     ) -> Option<Minigame> {
         match power_up {
             PowerUp::VerraeterAnBord => return Some(Minigame::pirates()),
@@ -118,9 +97,7 @@ impl ActiveEffects {
             PowerUp::RainbowMode => {
                 self.rainbow_mode_end_time = now + 30.0;
             }
-            PowerUp::FireBall => {
-                super::heroes::ignite(&mut entities.balls, now + 5., fire_ball_effect_frame_count)
-            }
+            PowerUp::FireBall => fire_ball::ignite(&mut entities.balls, now + 5.),
             PowerUp::ElDorado => {
                 return Some(Minigame::Expedition(
                     crate::minigames::expedition::Challenge::new(),
@@ -141,9 +118,9 @@ impl ActiveEffects {
             ),
             PowerUp::Kenner => self.kenner = Some(Default::default()),
             PowerUp::Beamer => self.beamer_remaining = 12.,
-            PowerUp::Pool => self.pool.get_or_insert_default().refresh(),
-            PowerUp::PartyBox => self.partybox = Some(Default::default()),
-            PowerUp::Cowbell => self.toast = Some(Default::default()),
+            PowerUp::Pool => activate_modifier(&mut self.pool),
+            PowerUp::PartyBox => activate_modifier(&mut self.partybox),
+            PowerUp::Cowbell => activate_modifier(&mut self.toast),
             PowerUp::Grill => {
                 self.grill_end_time = now + GRILL_DURATION_SECONDS;
                 entities.recalculate_power_ups(10, &settings.enabled_items);
@@ -177,20 +154,22 @@ impl ActiveEffects {
             );
         }
 
-        for ball in entities.balls.iter_mut() {
-            match &mut ball.ball_effect {
-                BallEffect::Normal => {}
-                BallEffect::Fire {
-                    expires_at,
-                    animation,
-                } => {
-                    if now > *expires_at {
-                        ball.ball_effect = BallEffect::Normal;
-                    } else {
-                        animation.update(dt);
-                    }
-                }
-            }
+        fire_ball::advance(&mut entities.balls, now, dt);
+    }
+}
+
+fn activate_modifier<T: BallModifier>(slot: &mut Option<T>) {
+    match slot {
+        Some(effect) => effect.refresh(),
+        None => *slot = Some(T::default()),
+    }
+}
+
+fn advance_modifier<T: BallModifier>(slot: &mut Option<T>, dt: f32, balls: &mut [Ball]) {
+    if let Some(effect) = slot {
+        effect.advance(dt, balls);
+        if effect.finished() {
+            *slot = None;
         }
     }
 }
@@ -205,6 +184,7 @@ fn power_up_collides_with_paddle(power_up: &FallingPowerUp, paddle_hitbox: Entit
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entities::BallEffect;
 
     #[test]
     fn simultaneous_boxes_allow_other_items_to_apply_in_order() {
@@ -232,10 +212,19 @@ mod tests {
             assert!(matches!(
                 (
                     expedition_first,
-                    active.collect(&mut entities, &settings, 2., 5)
+                    active.collect(&mut entities, &settings, 2.)
                 ),
                 (false, Some(Minigame::Pirates(_))) | (true, Some(Minigame::Expedition(_)))
             ));
+            let collected: Vec<_> = entities
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    GameEvent::PowerUpCollected { power_up, .. } => Some(*power_up),
+                    _ => None,
+                })
+                .collect();
+            assert!(collected == [first, PowerUp::ExtraBall, PowerUp::FireBall, last]);
             assert_eq!(entities.balls.len(), 2);
             assert!(
                 entities
@@ -243,7 +232,7 @@ mod tests {
                     .iter()
                     .all(|b| matches!(b.ball_effect, BallEffect::Fire { expires_at: 7., .. }))
             );
-            assert!(active.collect(&mut entities, &settings, 2., 5).is_none());
+            assert!(active.collect(&mut entities, &settings, 2.).is_none());
             active.before_movement(&mut entities, &settings, 7.1, 0.1);
             assert!(
                 entities
@@ -292,10 +281,35 @@ mod tests {
             for drop in &mut entities.falling_power_ups {
                 drop.y += drop.velocity_y;
             }
-            active.collect(&mut entities, &settings, 0., 5);
+            active.collect(&mut entities, &settings, 0.);
         }
         assert_eq!(entities.balls.len(), 2);
         assert!(entities.player.x > paddle.x);
+    }
+
+    #[test]
+    fn modifiers_refresh_independently_and_expire_on_their_own_clocks() {
+        let mut entities = GameEntities::new(0, 0, &[]);
+        let mut active = ActiveEffects::default();
+        let settings = GameSettings::default();
+        let items = [PowerUp::Pool, PowerUp::Cowbell, PowerUp::PartyBox];
+        for item in items {
+            active.activate(&mut entities, &settings, 0., item);
+        }
+        active.after_movement(&mut [], 8., 7.);
+        assert!(active.toast.is_none());
+        assert_eq!(active.partybox.as_ref().unwrap().elapsed, 8.);
+        let surface = active.pool.as_ref().unwrap().surface();
+        for item in items {
+            active.activate(&mut entities, &settings, 7., item);
+        }
+        assert_eq!(active.pool.as_ref().unwrap().surface(), surface);
+        assert_eq!(active.partybox.as_ref().unwrap().elapsed, 0.);
+        active.after_movement(&mut [], 10., 5.);
+        assert!(active.partybox.is_none());
+        assert!(active.pool.is_some() && active.toast.is_some());
+        active.after_movement(&mut [], 3., 3.);
+        assert!(active.pool.is_none() && active.toast.is_none());
     }
 
     #[test]
@@ -304,7 +318,7 @@ mod tests {
         let mut active = ActiveEffects::default();
         let settings = GameSettings::default();
         for now in [0., 5.] {
-            active.activate(&mut entities, &settings, now, PowerUp::Beamer, 5);
+            active.activate(&mut entities, &settings, now, PowerUp::Beamer);
             active.before_movement(&mut entities, &settings, now + 5., 5.);
             assert_eq!(active.beamer_remaining, 7.);
         }

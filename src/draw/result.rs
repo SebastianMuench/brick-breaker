@@ -1,6 +1,6 @@
 use super::arcade::*;
 use crate::settings::Language;
-use crate::{game::GameEntities, levels::LEVEL_COUNT, menu::ResultAction};
+use crate::{levels::LEVEL_COUNT, menu::ResultAction, world::GameEntities};
 use macroquad::prelude::*;
 
 const PLAY: Rect = Rect::new(-138., 61., 276., 52.);

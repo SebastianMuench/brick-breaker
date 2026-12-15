@@ -59,7 +59,7 @@ fn brick(i: usize, g: &Game) -> Rect {
     } else {
         400.
     };
-    let width = w / g.entities.grid.columns() as f32;
+    let width = w / g.world.entities.grid.columns() as f32;
     let (top, h) = match layout() {
         Layout::Desktop => (-155., 33.),
         Layout::Portrait => (-view.h / 2. + 75., (view.h - 122.) / 10.),
@@ -191,7 +191,7 @@ fn tap(c: &Challenge, g: &Game, screen: Vec2) -> Input {
             (0..4).find(|&i| card(i).contains(p))
         }
         Phase::Reveal => (0..3).find(|&i| portrait(i).contains(p)),
-        Phase::Target => targets(&g.entities).find(|&i| brick(i, g).contains(p)),
+        Phase::Target => targets(&g.world.entities).find(|&i| brick(i, g).contains(p)),
         _ => None,
     };
     index.map_or(Input::None, Input::Pick)
@@ -753,16 +753,16 @@ pub fn draw(g: &Game, c: Challenge) {
                 &format!(
                     "{} {}",
                     lang.pick("Wünsche übrig", "Wishes left"),
-                    g.entities.heroes.wishes
+                    g.world.entities.heroes.wishes
                 ),
                 0.,
                 top + if crate::touch_layout() { 21. } else { 33. },
                 19,
                 PAPER,
             );
-            for i in targets(&g.entities) {
+            for i in targets(&g.world.entities) {
                 let r = brick(i, g);
-                let hp = g.entities.blocks[i / BLOCKS_W][i % BLOCKS_W].hits_left;
+                let hp = g.world.entities.blocks[i / BLOCKS_W][i % BLOCKS_W].hits_left;
                 draw_rectangle(
                     r.x + 1.,
                     r.y + 1.,

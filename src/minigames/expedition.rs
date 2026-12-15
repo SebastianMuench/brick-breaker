@@ -1,6 +1,8 @@
+use super::{ChallengeOutcome, Reward};
 use crate::{
-    game::Game,
+    entities::PowerUp,
     power_ups::heroes::{Hero, targets},
+    world::World,
 };
 use macroquad::rand;
 
@@ -276,11 +278,17 @@ impl Challenge {
         }
     }
 
-    pub fn advance(&mut self, game: &mut Game, input: Input, dt: f32) -> bool {
+    pub fn advance(
+        &mut self,
+        world: &mut World,
+        enabled_items: &[PowerUp],
+        input: Input,
+        dt: f32,
+    ) -> ChallengeOutcome {
         self.age += dt;
         match self.phase {
-            Phase::Travel | Phase::Rules => self.travel(input, &game.settings.enabled_items),
-            Phase::Lost => return self.age >= 1.2,
+            Phase::Travel | Phase::Rules => self.travel(input, enabled_items),
+            Phase::Lost if self.age >= 1.2 => return ChallengeOutcome::Lost,
             Phase::Reveal if self.age >= 0.65 => match input {
                 Input::Horizontal(d) => self.focus = (self.focus as i32 + d).rem_euclid(3) as usize,
                 Input::Pick(_) | Input::Confirm => {
@@ -293,16 +301,15 @@ impl Challenge {
             },
             Phase::Chosen if self.age >= 0.85 => {
                 let hero = self.offer[self.focus];
-                let e = &mut game.entities;
-                hero.apply(e, game.timers.now, game.textures.fire_ball_effects.len());
+                world.apply_reward(Reward::Hero(hero));
                 if hero != Hero::Nathan {
-                    return true;
+                    return ChallengeOutcome::Won;
                 }
-                self.focus = targets(e).next().unwrap();
+                self.focus = targets(&world.entities).next().unwrap();
                 self.enter(Phase::Target);
             }
             Phase::Target => {
-                let e = &mut game.entities;
+                let e = &world.entities;
                 match input {
                     Input::Horizontal(d) => {
                         self.focus = cycle(targets(e), Some(self.focus), d).unwrap()
@@ -314,13 +321,14 @@ impl Challenge {
                         self.focus = cycle(order.into_iter(), Some(self.focus), d).unwrap();
                     }
                     Input::Pick(_) | Input::Confirm => {
-                        e.wish(if let Input::Pick(i) = input {
+                        world.apply_reward(Reward::Wish(if let Input::Pick(i) = input {
                             i
                         } else {
                             self.focus
-                        });
+                        }));
+                        let e = &world.entities;
                         if e.heroes.wishes == 0 {
-                            return true;
+                            return ChallengeOutcome::Won;
                         }
                         self.focus = targets(e)
                             .find(|&i| i >= self.focus)
@@ -332,28 +340,56 @@ impl Challenge {
             }
             _ => {}
         }
-        false
+        ChallengeOutcome::Running
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn solves(t: Trek) -> bool {
-        if t.pos == TEMPLE {
-            return true;
+    #[test]
+    fn wishes_keep_play_frozen_until_the_last_target() {
+        let settings = crate::settings::GameSettings::default();
+        let mut world = World::new(0, crate::levels::Grid::Standard, &settings);
+        let mut challenge = Challenge::new();
+        challenge.offer = [Hero::Nathan; 3];
+        challenge.focus = 0;
+        challenge.enter(Phase::Chosen);
+        for expected in [3, 2, 1, 0] {
+            let result = challenge.advance(&mut world, &[], Input::Confirm, 1.);
+            assert_eq!(world.entities.heroes.wishes, expected);
+            assert_eq!(
+                result,
+                if expected == 0 {
+                    ChallengeOutcome::Won
+                } else {
+                    ChallengeOutcome::Running
+                }
+            );
+            assert_eq!(world.timers.now, 0.);
         }
-        (0..4).any(|c| {
-            (0..19).any(|i| {
-                if !t.legal(c, i) {
-                    return false;
+    }
+
+    fn winning_route(t: Trek) -> Option<Vec<(usize, usize)>> {
+        if t.pos == TEMPLE {
+            return Some(Vec::new());
+        }
+        for card in 0..4 {
+            for tile in 0..CELLS.len() {
+                if !t.legal(card, tile) {
+                    continue;
                 }
                 let mut next = t;
-                next.step(c, i);
-                solves(next)
-            })
-        })
+                next.step(card, tile);
+                if let Some(mut route) = winning_route(next) {
+                    route.push((card, tile));
+                    return Some(route);
+                }
+            }
+        }
+        None
     }
+
     #[test]
     fn rules_preserve_the_current_move_without_spending_points() {
         let mut c = Challenge::new();
@@ -378,7 +414,14 @@ mod tests {
     #[test]
     fn every_island_has_a_route() {
         for i in 0..PUZZLES.len() {
-            assert!(solves(Trek::new(i)), "island {i}");
+            let mut challenge = Challenge::new();
+            challenge.trek = Trek::new(i);
+            let route = winning_route(challenge.trek).unwrap_or_else(|| panic!("island {i}"));
+            for (card, tile) in route.into_iter().rev() {
+                challenge.travel(Input::Pick(card), &[]);
+                challenge.travel(Input::Move(tile), &[]);
+            }
+            assert!(challenge.phase == Phase::Reveal, "island {i}");
         }
     }
     #[test]
@@ -412,6 +455,17 @@ mod tests {
             assert_eq!(c.trek.pos, tile);
         }
         assert!(c.phase == Phase::Lost);
+        let mut world = World::new(0, crate::levels::Grid::Standard, &Default::default());
+        let outcome = c.advance(&mut world, &[], Input::None, 1.2);
+        assert_eq!(outcome, ChallengeOutcome::Lost);
+        assert!(matches!(
+            world.resolve_minigame(crate::minigames::Minigame::Expedition(c), outcome),
+            crate::world::RoundOutcome::Playing
+        ));
+        assert!(matches!(
+            world.entities.events.as_slice(),
+            [crate::events::GameEvent::MinigameLost]
+        ));
     }
     #[test]
     fn match_adjacent_cost_and_discard_unused_strength() {

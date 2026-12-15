@@ -1,8 +1,9 @@
+use super::fire_ball::ignite;
 use crate::{
     BLOCKS_W,
-    entities::{Animation, Ball, BallEffect, PowerUp},
-    game::GameEntities,
+    entities::{Ball, PowerUp},
     system::destroy_block,
+    world::GameEntities,
 };
 use macroquad::rand;
 
@@ -40,7 +41,7 @@ impl Hero {
         std::array::from_fn(|_| pool.swap_remove(rand::gen_range(0, pool.len())))
     }
 
-    pub fn apply(self, e: &mut GameEntities, now: f64, frames: usize) {
+    pub fn apply(self, e: &mut GameEntities, now: f64) {
         match self {
             Self::Lara => {
                 e.heroes.magnet = 10.;
@@ -60,7 +61,7 @@ impl Hero {
             }
             Self::Amelia => {
                 e.balls.extend((0..3).map(|_| Ball::new()));
-                ignite(&mut e.balls, now + 3., frames);
+                ignite(&mut e.balls, now + 3.);
                 e.heroes.auto = 3.;
                 release(&mut e.balls);
             }
@@ -82,19 +83,6 @@ fn launch(balls: &mut [Ball]) {
     release(balls);
     for b in balls {
         b.velocity_y = -b.velocity_y.abs();
-    }
-}
-
-pub fn ignite(balls: &mut [Ball], until: f64, frames: usize) {
-    for ball in balls {
-        if let BallEffect::Fire { expires_at, .. } = &mut ball.ball_effect {
-            *expires_at = expires_at.max(until);
-        } else {
-            ball.ball_effect = BallEffect::Fire {
-                expires_at: until,
-                animation: Animation::new(frames, 0.1),
-            };
-        }
     }
 }
 
@@ -169,6 +157,7 @@ impl GameEntities {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entities::BallEffect;
     use crate::{entities::FallingPowerUp, system::handle_block_collision};
 
     #[test]
@@ -193,7 +182,7 @@ mod tests {
             velocity_y: 1.,
             power_up: PowerUp::ExtraBall,
         });
-        Hero::Lara.apply(&mut e, 0., 5);
+        Hero::Lara.apply(&mut e, 0.);
         assert!(e.balls.iter().all(|b| !b.is_held() && b.velocity_y < 0.));
         e.advance_heroes(0.1, false);
         assert_eq!(e.falling_power_ups[0].x, 35.);
@@ -206,8 +195,8 @@ mod tests {
     #[test]
     fn triple_threat_keeps_longer_fire_and_expires_independently() {
         let mut e = GameEntities::new(0, 0, &[]);
-        ignite(&mut e.balls, 7., 5);
-        Hero::Amelia.apply(&mut e, 2., 5);
+        ignite(&mut e.balls, 7.);
+        Hero::Amelia.apply(&mut e, 2.);
         assert_eq!(e.balls.len(), 4);
         for (i, b) in e.balls.iter().enumerate() {
             let BallEffect::Fire { expires_at, .. } = b.ball_effect else {
@@ -238,7 +227,7 @@ mod tests {
                 ball
             })
             .collect();
-        Hero::Gertrude.apply(&mut e, 0., 5);
+        Hero::Gertrude.apply(&mut e, 0.);
         handle_block_collision(&mut e, true);
         assert!(e.blocks[0][..6].iter().all(|b| b.hits_left == 0));
         assert_eq!(e.blocks[0][6].hits_left, 1);
@@ -259,8 +248,8 @@ mod tests {
             b.hits_left = 3;
             b.power_up = Some(PowerUp::ElDorado);
         }
-        Hero::Scrooge.apply(&mut e, 0., 5);
-        Hero::Mary.apply(&mut e, 0., 5);
+        Hero::Scrooge.apply(&mut e, 0.);
+        Hero::Mary.apply(&mut e, 0.);
         assert!(e.blocks[0][..6].iter().all(|b| b.hits_left == 0));
         assert_eq!(e.heroes.gold, 0);
         assert_eq!(e.falling_power_ups.len(), 6);
@@ -276,7 +265,7 @@ mod tests {
     #[test]
     fn wishes_ignore_repeated_targets_and_stop_at_three() {
         let mut e = GameEntities::new(0, 0, &[]);
-        Hero::Nathan.apply(&mut e, 0., 5);
+        Hero::Nathan.apply(&mut e, 0.);
         let before = targets(&e).count();
         for i in [12, 12, 13, 14, 15] {
             e.wish(i);

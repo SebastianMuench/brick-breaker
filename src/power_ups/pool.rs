@@ -1,3 +1,4 @@
+use super::BallModifier;
 use crate::{WORLD_H, entities::Ball};
 
 const RISE: f32 = 1.;
@@ -21,17 +22,19 @@ impl Pool {
     pub fn surface(&self) -> f32 {
         WORLD_H - DEPTH * self.fill()
     }
+}
 
-    pub fn refresh(&mut self) {
+impl BallModifier for Pool {
+    fn refresh(&mut self) {
         // Resume filling from the current depth, even during drainage.
         self.elapsed = self.fill() * RISE;
     }
 
-    pub fn finished(&self) -> bool {
+    fn finished(&self) -> bool {
         self.elapsed >= DURATION
     }
 
-    pub fn advance(&mut self, dt: f32, balls: &mut [Ball]) {
+    fn advance(&mut self, dt: f32, balls: &mut [Ball]) {
         self.elapsed += dt;
         self.splashes.retain_mut(|(_, age)| {
             *age += dt;

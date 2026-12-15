@@ -1,0 +1,630 @@
+use crate::{
+    BALL_SPEED_MULTIPLIER, PADDLE_MOVE_DELTA,
+    entities::{Ball, BallEffect, Block, FallingPowerUp, Paddle, PowerUp},
+    events::GameEvent,
+    input::PlayerInput,
+    levels::{Board, Grid, LEVEL_COUNT},
+    minigames::{ChallengeOutcome, Minigame, Reward},
+    power_ups::ActiveEffects,
+    settings::{GameSettings, GameSpeed},
+    system::*,
+};
+
+pub enum RoundOutcome {
+    Playing,
+    Minigame(Minigame),
+    GameOver,
+    LevelCleared,
+    GameWon,
+}
+
+#[derive(Clone)]
+pub struct GameEntities {
+    pub heroes: crate::power_ups::heroes::HeroEffects,
+    pub lava_lamp: crate::power_ups::lava_lamp::LavaLamp,
+    pub events: Vec<GameEvent>,
+    pub player: Paddle,
+    pub balls: Vec<Ball>,
+    pub blocks: Board,
+    pub grid: Grid,
+    pub level: usize,
+    pub falling_power_ups: Vec<FallingPowerUp>,
+}
+
+impl GameEntities {
+    #[cfg(test)]
+    pub fn new(level: usize, drop_chance: u32, items: &[PowerUp]) -> Self {
+        Self::for_level(level, drop_chance, items, Grid::Standard)
+    }
+
+    fn for_level(level: usize, drop_chance: u32, items: &[PowerUp], grid: Grid) -> Self {
+        GameEntities {
+            heroes: crate::power_ups::heroes::HeroEffects::new(items),
+            lava_lamp: Default::default(),
+            events: Vec::new(),
+            player: if grid.mobile() {
+                Paddle::mobile()
+            } else {
+                Paddle::new()
+            },
+            balls: vec![Ball::new()],
+            grid,
+            blocks: grid.new_board(level, drop_chance, items),
+            level,
+            falling_power_ups: Vec::new(),
+        }
+    }
+
+    pub fn recalculate_power_ups(&mut self, drop_chance: u32, items: &[PowerUp]) {
+        for block in self.blocks.iter_mut().flatten().filter(|b| b.hits_left > 0) {
+            block.power_up = Block::get_random_power_up(drop_chance, items);
+        }
+    }
+
+    fn round_state(&self) -> RoundOutcome {
+        if self.balls.is_empty() {
+            RoundOutcome::GameOver
+        } else if self.blocks.iter().flatten().any(|b| b.hits_left > 0) {
+            RoundOutcome::Playing
+        } else if self.level + 1 < LEVEL_COUNT {
+            RoundOutcome::LevelCleared
+        } else {
+            RoundOutcome::GameWon
+        }
+    }
+}
+
+// Movement constants are distances per tick at the target arcade pace.
+const TICKS_PER_SECOND: f64 = 90.;
+pub const STEP: f32 = (1. / TICKS_PER_SECOND) as f32;
+
+#[derive(Clone)]
+pub struct GameTimers {
+    fractional_ticks: f64,
+    // Level clock advances only during live play.
+    pub now: f64,
+    next_speed_increase_time: f64,
+}
+
+impl GameTimers {
+    // Match timed bonuses to the slowest free ball, even after the last wave.
+    fn advance(&mut self, balls: &[Ball]) -> f32 {
+        let factor = if balls.iter().any(|b| !b.is_held() && b.slow_remaining > 0.) {
+            crate::power_ups::partybox::SLOW_FACTOR
+        } else {
+            1.
+        };
+        self.now += f64::from(factor) / TICKS_PER_SECOND;
+        STEP * factor
+    }
+
+    pub fn ticks_due(&mut self, elapsed: f32, speed: GameSpeed) -> u32 {
+        // Bound catch-up after a stall or a backgrounded tab.
+        self.fractional_ticks +=
+            f64::from(elapsed).clamp(0., 0.1) * TICKS_PER_SECOND * speed.multiplier();
+        let ticks = self.fractional_ticks.floor();
+        self.fractional_ticks -= ticks;
+        ticks as u32
+    }
+
+    fn new() -> Self {
+        GameTimers {
+            fractional_ticks: 0.,
+            now: 0.,
+            next_speed_increase_time: 10.0,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct World {
+    pub entities: GameEntities,
+    pub timers: GameTimers,
+    pub active: ActiveEffects,
+}
+
+impl World {
+    pub fn new(level: usize, grid: Grid, settings: &GameSettings) -> Self {
+        Self {
+            entities: GameEntities::for_level(
+                level,
+                settings.item_frequency.drop_chance(),
+                &settings.enabled_items,
+                grid,
+            ),
+            timers: GameTimers::new(),
+            active: ActiveEffects::default(),
+        }
+    }
+
+    pub fn tick(
+        &mut self,
+        input: PlayerInput,
+        board_aspect: f32,
+        settings: &GameSettings,
+    ) -> RoundOutcome {
+        self.entities.events.clear();
+        let effect_dt = self.timers.advance(&self.entities.balls);
+        self.entities.advance_heroes(
+            effect_dt,
+            self.active.beer_fountain_end_time > self.timers.now,
+        );
+        self.active.before_input(effect_dt);
+        self.apply_input(input);
+        self.update_entities(effect_dt, board_aspect, settings);
+        let session = self.handle_collision(effect_dt, settings);
+        self.resolve_round(session)
+    }
+
+    pub fn apply_reward(&mut self, reward: Reward) {
+        match reward {
+            Reward::Hero(hero) => hero.apply(&mut self.entities, self.timers.now),
+            Reward::Wish(index) => self.entities.wish(index),
+            Reward::Kraken { row, columns } => {
+                for column in 0..columns {
+                    destroy_block(&mut self.entities, row, column);
+                }
+            }
+        }
+    }
+
+    pub fn resolve_minigame(
+        &mut self,
+        session: Minigame,
+        outcome: ChallengeOutcome,
+    ) -> RoundOutcome {
+        let event = match outcome {
+            ChallengeOutcome::Running => return RoundOutcome::Minigame(session),
+            ChallengeOutcome::Won => GameEvent::MinigameWon,
+            ChallengeOutcome::Lost => GameEvent::MinigameLost,
+        };
+        self.entities.events.push(event);
+        self.resolve_round(None)
+    }
+
+    // A terminal result takes precedence over a challenge caught on the same tick.
+    fn resolve_round(&mut self, session: Option<Minigame>) -> RoundOutcome {
+        let outcome = self.entities.round_state();
+        match outcome {
+            RoundOutcome::Playing => session.map_or(outcome, RoundOutcome::Minigame),
+            RoundOutcome::LevelCleared | RoundOutcome::GameWon => {
+                self.entities.events.push(GameEvent::LevelCleared);
+                outcome
+            }
+            _ => outcome,
+        }
+    }
+
+    fn handle_collision(&mut self, effect_dt: f32, settings: &GameSettings) -> Option<Minigame> {
+        handle_side_collision(&mut self.entities);
+        handle_top_collision(&mut self.entities);
+        let fountain = self.active.beer_fountain_end_time > 0.;
+        handle_paddle_collision(&mut self.entities, fountain);
+        if fountain {
+            handle_beer_fountain_collision(&mut self.entities);
+        }
+        handle_block_collision(&mut self.entities, self.active.beamer_remaining > 0.);
+        update_lava_lamp(&mut self.entities, effect_dt, fountain);
+        let session = self
+            .active
+            .collect(&mut self.entities, settings, self.timers.now);
+        if self.automatic() {
+            release_sticky_balls(&mut self.entities);
+        }
+        session
+    }
+
+    fn update_entities(&mut self, effect_dt: f32, board_aspect: f32, settings: &GameSettings) {
+        self.active
+            .before_movement(&mut self.entities, settings, self.timers.now, effect_dt);
+        let entities = &mut self.entities;
+        let fountain = self.active.beer_fountain_end_time > 0.;
+        update_player_position(&mut entities.player, entities.grid, board_aspect);
+        update_falling_power_ups_position(&mut entities.falling_power_ups);
+        entities.player.clamp_side_boundary_inside_world(fountain);
+        update_held_ball_positions(&mut entities.balls, entities.player.active_hitbox(fountain));
+        update_ball_previous_position(&mut entities.balls);
+        update_ball_position(&mut entities.balls, STEP);
+        for ball in &entities.balls {
+            if !ball.is_held() {
+                entities.events.push(GameEvent::BallMoved {
+                    from: macroquad::math::vec2(ball.prev_x, ball.prev_y),
+                    fire: matches!(ball.ball_effect, BallEffect::Fire { .. }),
+                });
+            }
+        }
+        self.active
+            .after_movement(&mut entities.balls, STEP, effect_dt);
+        let automatic = self.automatic();
+        check_ball_out_of_bounds(
+            &mut self.entities.balls,
+            automatic,
+            &mut self.entities.events,
+        );
+        if self.timers.now > self.timers.next_speed_increase_time {
+            self.timers.next_speed_increase_time = self.timers.now + 10.;
+            increase_speed(&mut self.entities.balls, BALL_SPEED_MULTIPLIER);
+        }
+    }
+
+    pub fn automatic(&self) -> bool {
+        self.active.kenner.is_some() || self.entities.heroes.auto > 0.
+    }
+
+    fn apply_input(&mut self, input: PlayerInput) {
+        let beer_fountain_active = self.active.beer_fountain_end_time > self.timers.now;
+        if self.automatic() {
+            crate::power_ups::kenner::steer(
+                &mut self.entities.player,
+                &self.entities.balls,
+                if self.active.kenner.is_some() {
+                    &self.entities.falling_power_ups
+                } else {
+                    &[]
+                },
+                beer_fountain_active,
+            );
+            return;
+        }
+        let previous_x = self.entities.player.x;
+        {
+            let player = &mut self.entities.player;
+
+            if let Some(x) = input.target_x {
+                player.x = x - player.width / 2.;
+            }
+            if input.left {
+                player.x -= PADDLE_MOVE_DELTA;
+                player.clamp_side_boundary_inside_world(beer_fountain_active);
+            }
+
+            if input.right {
+                player.x += PADDLE_MOVE_DELTA;
+                player.clamp_side_boundary_inside_world(beer_fountain_active);
+            }
+
+            player.clamp_side_boundary_inside_world(beer_fountain_active);
+            player.velocity_x = player.x - previous_x;
+        }
+
+        if input.release_ball {
+            release_sticky_balls(&mut self.entities);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lost_ball_is_reported_once_across_consecutive_ticks() {
+        let settings = GameSettings::default();
+        let mut world = World::new(0, Grid::Standard, &settings);
+        world.entities.balls.push(Ball {
+            y: crate::WORLD_H + 20.,
+            ..Ball::new()
+        });
+        for expected in [1, 0] {
+            let outcome = world.tick(PlayerInput::default(), 1., &settings);
+            assert!(matches!(outcome, RoundOutcome::Playing));
+            assert_eq!(
+                world
+                    .entities
+                    .events
+                    .iter()
+                    .filter(|event| matches!(event, GameEvent::BallLost))
+                    .count(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn kraken_break_precedes_completion_and_final_celebration() {
+        use crate::minigames::pirates::{Challenge, Input};
+        let settings = GameSettings::default();
+        let mut world = World::new(LEVEL_COUNT - 1, Grid::Standard, &settings);
+        for block in world.entities.blocks.iter_mut().flatten() {
+            block.hits_left = 0;
+        }
+        world.entities.blocks[1][2].hits_left = 3;
+        let mut challenge = Challenge::new(0);
+        challenge.advance(&mut world, Input::Confirm, 0.);
+        challenge.advance(&mut world, Input::None, 1.5);
+        assert_eq!(
+            challenge.advance(&mut world, Input::None, 1.5),
+            ChallengeOutcome::Won
+        );
+        assert!(matches!(
+            world.resolve_minigame(Minigame::Pirates(challenge), ChallengeOutcome::Won),
+            RoundOutcome::GameWon
+        ));
+        assert!(matches!(
+            world.entities.events.as_slice(),
+            [
+                GameEvent::BrickDestroyed {
+                    hits_before: 3,
+                    piercing: true,
+                    ..
+                },
+                GameEvent::MinigameWon,
+                GameEvent::LevelCleared
+            ]
+        ));
+        assert_eq!(world.timers.now, 0.);
+    }
+
+    #[test]
+    fn keyboard_moves_a_held_ball_and_release_launches_it() {
+        let settings = GameSettings::default();
+        let mut world = World::new(0, Grid::Standard, &settings);
+        let hitbox = world.entities.player.hitbox();
+        let ball = &mut world.entities.balls[0];
+        let x = hitbox.x + hitbox.width / 2.;
+        ball.x = x;
+        ball.hold_on_paddle(hitbox);
+        let right = PlayerInput {
+            right: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            world.tick(right, 1., &settings),
+            RoundOutcome::Playing
+        ));
+        assert_eq!(world.entities.balls[0].x, x + PADDLE_MOVE_DELTA);
+        let release = PlayerInput {
+            release_ball: true,
+            ..Default::default()
+        };
+        world.tick(release, 1., &settings);
+        let ball = &world.entities.balls[0];
+        assert!(!ball.is_held() && ball.velocity_y < 0.);
+    }
+
+    #[test]
+    fn pointer_target_and_mobile_dimensions_follow_the_viewport() {
+        let settings = GameSettings::default();
+        for grid in [Grid::Portrait, Grid::Landscape] {
+            let mut world = World::new(0, grid, &settings);
+            for aspect in [0.9, 1.5] {
+                let input = PlayerInput {
+                    target_x: Some(200.),
+                    ..Default::default()
+                };
+                world.tick(input, aspect, &settings);
+                let paddle = &world.entities.player;
+                assert_eq!(paddle.x + paddle.width / 2., 200.);
+                assert_eq!(paddle.height, 35. * aspect);
+                assert_eq!(paddle.y + paddle.height, crate::WORLD_H);
+            }
+        }
+    }
+
+    #[test]
+    fn a_challenge_pickup_cannot_override_a_finished_round() {
+        let settings = GameSettings::default();
+        for finished in [false, true] {
+            let mut world = World::new(0, Grid::Standard, &settings);
+            let e = &mut world.entities;
+            if finished {
+                for block in e.blocks.iter_mut().flatten() {
+                    block.hits_left = 0;
+                }
+            }
+            e.falling_power_ups.push(FallingPowerUp {
+                x: e.player.x,
+                y: e.player.y,
+                width: 10.,
+                height: 10.,
+                velocity_y: 1.,
+                power_up: PowerUp::VerraeterAnBord,
+            });
+            let outcome = world.tick(PlayerInput::default(), 1., &settings);
+            assert!(world.entities.falling_power_ups.is_empty());
+            assert!(matches!(
+                (finished, outcome),
+                (true, RoundOutcome::LevelCleared)
+                    | (false, RoundOutcome::Minigame(Minigame::Pirates(_)))
+            ));
+        }
+    }
+
+    #[test]
+    fn partybox_stretches_bonuses_only_while_free_balls_are_slow() {
+        let mut timers = GameTimers::new();
+        let mut entities = GameEntities::new(0, 0, &[]);
+        let mut active = ActiveEffects {
+            rainbow_mode_end_time: 0.008,
+            beamer_remaining: 0.008,
+            partybox: Some(Default::default()),
+            ..Default::default()
+        };
+        entities.balls[0].slow_remaining = STEP;
+        entities.balls.push(Ball::new());
+        let settings = GameSettings::default();
+        let dt = timers.advance(&entities.balls);
+        active.before_movement(&mut entities, &settings, timers.now, dt);
+        update_ball_position(&mut entities.balls, STEP);
+        active.after_movement(&mut entities.balls, STEP, dt);
+        assert!(active.rainbow_mode_end_time > 0. && active.beamer_remaining > 0.);
+        assert_eq!(active.partybox.as_ref().unwrap().elapsed, STEP);
+        let dt = timers.advance(&entities.balls);
+        assert_eq!(dt, STEP);
+        active.before_movement(&mut entities, &settings, timers.now, dt);
+        assert_eq!(active.rainbow_mode_end_time, 0.);
+        assert_eq!(active.beamer_remaining, 0.);
+    }
+
+    #[test]
+    fn ball_travels_the_same_distance_per_second_at_different_refresh_rates() {
+        for fps in [30, 60, 90, 120, 144, 240] {
+            let mut timers = GameTimers::new();
+            let mut balls = [Ball {
+                x: 0.,
+                y: 0.,
+                velocity_x: 0.75,
+                velocity_y: 0.75,
+                ..Ball::new()
+            }];
+            for _ in 0..fps {
+                for _ in 0..timers.ticks_due(1. / fps as f32, GameSpeed::Normal) {
+                    update_ball_position(&mut balls, STEP);
+                }
+            }
+            assert_eq!((balls[0].x, balls[0].y), (67.5, 67.5), "{fps} FPS");
+        }
+    }
+
+    #[test]
+    fn speed_scales_live_ticks_independently_of_refresh_rate() {
+        for (speed, expected) in [
+            (GameSpeed::Slow, 72),
+            (GameSpeed::Normal, 90),
+            (GameSpeed::Fast, 108),
+        ] {
+            for fps in [30, 60, 90, 120, 144, 240] {
+                let mut timers = GameTimers::new();
+                let ticks: u32 = (0..fps)
+                    .map(|_| timers.ticks_due(1. / fps as f32, speed))
+                    .sum();
+                assert_eq!(ticks, expected, "{speed:?} at {fps} FPS");
+            }
+        }
+    }
+
+    #[test]
+    fn clock_keeps_partial_ticks_without_replaying_long_stalls() {
+        let mut timers = GameTimers::new();
+        assert_eq!(timers.ticks_due(STEP / 2., GameSpeed::Normal), 0);
+        assert_eq!(timers.ticks_due(30., GameSpeed::Normal), 9);
+        assert_eq!(timers.ticks_due(STEP / 2., GameSpeed::Normal), 1);
+        assert_eq!(timers.ticks_due(0., GameSpeed::Normal), 0);
+    }
+
+    #[test]
+    fn portrait_round_uses_full_width_for_hits_and_drops() {
+        let mut e = GameEntities::for_level(0, 0, &[], Grid::Portrait);
+        let rect = e.grid.block_rect(7, 3);
+        assert_eq!(rect.x + rect.width, crate::WORLD_W);
+        e.balls[0].x = rect.x + rect.width / 2.;
+        e.balls[0].y = rect.y + rect.height / 2.;
+        e.blocks[3][7].power_up = Some(PowerUp::PartyBox);
+        handle_block_collision(&mut e, false);
+        assert_eq!(e.blocks[3][7].hits_left, 0);
+        assert_eq!(e.blocks[3][6].hits_left, 1);
+        assert_eq!(e.falling_power_ups.len(), 1);
+        assert!(e.falling_power_ups[0].x > rect.x);
+        assert_eq!(e.player.width, 105.);
+        assert_eq!(e.player.y + e.player.height, crate::WORLD_H);
+    }
+
+    #[test]
+    fn immediate_heroes_finish_short_boards() {
+        use crate::power_ups::heroes::Hero;
+        for hero in [Hero::Nathan, Hero::Mary] {
+            for level in [0, LEVEL_COUNT - 1] {
+                let mut e = GameEntities::new(level, 0, &[]);
+                for b in e.blocks.iter_mut().flatten() {
+                    b.hits_left = 0;
+                }
+                e.blocks[1][2].hits_left = 3;
+                hero.apply(&mut e, 0.);
+                if hero == Hero::Nathan {
+                    e.wish(12);
+                }
+                assert_eq!(e.heroes.wishes, 0);
+                assert!(matches!(
+                    (level, e.round_state()),
+                    (0, RoundOutcome::LevelCleared) | (_, RoundOutcome::GameWon)
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn kraken_can_finish_a_level_or_win_the_game() {
+        use crate::minigames::pirates::{Challenge, Input};
+        for level in 0..LEVEL_COUNT {
+            let mut world = World::new(level, Grid::Standard, &GameSettings::default());
+            for block in world.entities.blocks.iter_mut().flatten() {
+                block.hits_left = 0;
+            }
+            world.entities.blocks[2][4].hits_left = 3;
+            let mut challenge = Challenge::new(0);
+            challenge.advance(&mut world, Input::Confirm, 0.);
+            challenge.advance(&mut world, Input::None, 1.5);
+            assert_eq!(
+                challenge.advance(&mut world, Input::None, 1.5),
+                ChallengeOutcome::Won
+            );
+            if level + 1 == LEVEL_COUNT {
+                assert!(matches!(
+                    world.entities.round_state(),
+                    RoundOutcome::GameWon
+                ));
+            } else {
+                assert!(matches!(
+                    world.entities.round_state(),
+                    RoundOutcome::LevelCleared
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_last_board_ends_the_game() {
+        for level in 0..LEVEL_COUNT {
+            let mut entities = GameEntities::new(level, 0, &[]);
+            for block in entities.blocks.iter_mut().flatten() {
+                block.hits_left = 0;
+            }
+            entities.blocks[0][0].hits_left = 1;
+            assert!(matches!(entities.round_state(), RoundOutcome::Playing));
+            entities.blocks[0][0].hits_left = 0;
+            if level + 1 == LEVEL_COUNT {
+                assert!(matches!(entities.round_state(), RoundOutcome::GameWon));
+            } else {
+                assert!(matches!(entities.round_state(), RoundOutcome::LevelCleared));
+            }
+        }
+    }
+
+    #[test]
+    fn losing_the_last_ball_ends_the_round() {
+        let mut entities = GameEntities::new(1, 0, &[]);
+        entities.balls.clear();
+        assert!(matches!(entities.round_state(), RoundOutcome::GameOver));
+    }
+
+    #[test]
+    fn lava_breaks_the_last_brick_one_hit_at_a_time_and_drops_its_item() {
+        for level in [0, LEVEL_COUNT - 1] {
+            let mut entities = GameEntities::new(level, 0, &[]);
+            for block in entities.blocks.iter_mut().flatten() {
+                block.hits_left = 0;
+            }
+            entities.blocks[9][5] = Block {
+                hits_left: 2,
+                power_up: Some(PowerUp::LavaLamp),
+            };
+            entities.balls[0].ball_effect = crate::entities::BallEffect::Fire {
+                expires_at: 20.,
+                animation: crate::entities::Animation::new(4, 0.1),
+            };
+            entities
+                .lava_lamp
+                .collect(entities.player.active_hitbox(false));
+            update_lava_lamp(&mut entities, 2.5, false);
+            assert_eq!(entities.blocks[9][5].hits_left, 1);
+            assert!(entities.falling_power_ups.is_empty());
+            update_lava_lamp(&mut entities, 1., false);
+            assert_eq!(entities.falling_power_ups.len(), 1);
+            assert!(entities.falling_power_ups[0].power_up == PowerUp::LavaLamp);
+            assert!(matches!(
+                (level, entities.round_state()),
+                (0, RoundOutcome::LevelCleared) | (_, RoundOutcome::GameWon)
+            ));
+        }
+    }
+}

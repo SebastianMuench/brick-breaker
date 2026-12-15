@@ -1,8 +1,22 @@
 pub mod expedition;
 pub mod pirates;
 
-use crate::{draw, game::Game};
+use crate::{draw, game::Game, power_ups::heroes::Hero};
 use macroquad::prelude::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChallengeOutcome {
+    Running,
+    Won,
+    Lost,
+}
+
+/// A challenge may grant several rewards before it finishes.
+pub enum Reward {
+    Hero(Hero),
+    Wish(usize),
+    Kraken { row: usize, columns: usize },
+}
 
 #[derive(Clone, Copy)]
 pub enum Minigame {
@@ -15,12 +29,17 @@ impl Minigame {
         Self::Pirates(pirates::Challenge::new(rand::gen_range(0, 2)))
     }
 
-    /// Return true once the frozen round can resume.
-    pub fn advance(&mut self, game: &mut Game, press: Option<Vec2>, dt: f32) -> bool {
+    pub fn advance(&mut self, game: &mut Game, press: Option<Vec2>, dt: f32) -> ChallengeOutcome {
         match self {
-            Self::Expedition(c) => c.advance(game, draw::expedition::input(c, game, press), dt),
+            Self::Expedition(c) => {
+                let input = draw::expedition::input(c, game, press);
+                c.advance(&mut game.world, &game.settings.enabled_items, input, dt)
+            }
             Self::Pirates(challenge) => {
-                challenge.advance(dt, draw::pirates::input(press), &mut game.entities)
+                if matches!(challenge.phase, pirates::Phase::Kraken { .. }) {
+                    game.effects.advance(dt);
+                }
+                challenge.advance(&mut game.world, draw::pirates::input(press), dt)
             }
         }
     }

@@ -301,7 +301,7 @@ mod tests {
             }
         }
         // Force a drop on every live brick so the test is deterministic.
-        let mut entities = crate::game::GameEntities::new(0, 12, &settings.enabled_items);
+        let mut entities = crate::world::GameEntities::new(0, 12, &settings.enabled_items);
         for block in entities.blocks.iter().flatten().filter(|b| b.hits_left > 0) {
             assert!(block.power_up == Some(PowerUp::Kenner));
         }

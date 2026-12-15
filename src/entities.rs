@@ -371,6 +371,8 @@ pub struct Animation {
     pub timer: f32,
 }
 
+pub const FIRE_BALL_FRAMES: usize = 5;
+
 impl Animation {
     pub fn new(frame_count: usize, frame_time: f64) -> Self {
         Animation {

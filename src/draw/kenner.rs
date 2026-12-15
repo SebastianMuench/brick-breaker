@@ -48,7 +48,7 @@ pub(super) fn draw_kenner(game: &Game, time: f32) {
     // Eye sockets in the original 96 x 144 sprite.
     for (i, socket) in [vec2(31.5, 38.5), vec2(64.5, 35.5)].into_iter().enumerate() {
         let eye = origin + socket * scale;
-        let ball = &game.entities.balls[i % game.entities.balls.len()];
+        let ball = &game.world.entities.balls[i % game.world.entities.balls.len()];
         let gaze = (vec2(ball.x, ball.y) - eye).normalize_or_zero();
         let lag = (age - 0.09 - i as f32 * 0.06).max(0.);
         let wobble = (lag * (28. + i as f32 * 6.)).sin() * (-lag * 3.).exp();

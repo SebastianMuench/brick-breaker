@@ -1,6 +1,6 @@
 use super::arcade::*;
 use crate::settings::Language;
-use crate::{game::GameTextures, menu::MenuOption};
+use crate::{assets::GameTextures, menu::MenuOption};
 use macroquad::prelude::*;
 
 // Leave space for the native Exit button in the same 416 x 480 safe area.

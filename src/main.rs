@@ -1,18 +1,21 @@
 use macroquad::prelude::*;
 
-use crate::game::{Game, GameTextures};
+use crate::{assets::GameTextures, game::Game};
 
+mod assets;
 mod draw;
 mod entities;
+mod events;
 mod game;
+mod input;
 mod levels;
 mod menu;
-
 mod minigames;
 mod power_ups;
 mod settings;
 mod state;
 mod system;
+mod world;
 
 pub const BLOCKS_W: usize = 10;
 pub const BLOCKS_H: usize = 10;

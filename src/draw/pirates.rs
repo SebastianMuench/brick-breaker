@@ -134,7 +134,7 @@ pub fn draw(game: &Game, c: Challenge) {
     if let Phase::Kraken { row } = c.phase {
         game.draw_playing();
         super::set_game_camera();
-        let brick = game.entities.grid.block_rect(0, row);
+        let brick = game.world.entities.grid.block_rect(0, row);
         tentacle(c.reach(), brick.y + brick.height * 0.5, c.elapsed);
         return;
     }

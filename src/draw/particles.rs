@@ -1,7 +1,9 @@
 use super::arcade::{ARCADE_GOLD, CORAL};
 use crate::{
     WORLD_H, WORLD_W,
-    entities::{Ball, BallEffect, BlockCoordinates, FallingPowerUp},
+    entities::{BlockCoordinates, FallingPowerUp},
+    events::{GameEvent, Wall},
+    world::STEP,
 };
 use macroquad::prelude::*;
 use std::collections::VecDeque;
@@ -9,13 +11,6 @@ use std::collections::VecDeque;
 const LIMIT: usize = 384;
 const FIRE: [Color; 3] = [RED, ORANGE, GOLD];
 const PARTY: [Color; 5] = [ARCADE_GOLD, CORAL, SKYBLUE, WHITE, LIME];
-
-#[derive(Clone, Copy)]
-pub enum Wall {
-    Left,
-    Right,
-    Top,
-}
 
 #[derive(Clone, Copy)]
 enum Shape {
@@ -45,6 +40,12 @@ pub struct Effects {
     last_break: Option<Vec2>,
 }
 impl Effects {
+    pub fn reset(&mut self) {
+        self.time = 0.;
+        self.particles.clear();
+        self.last_break = None;
+    }
+
     fn emit(
         &mut self,
         shape: Shape,
@@ -98,25 +99,41 @@ impl Effects {
             }
         }
     }
-    pub fn trail(&mut self, ball: &Ball, dt: f32) {
-        if ball.is_held() {
-            return;
+    pub fn on_event(&mut self, event: GameEvent) {
+        match event {
+            GameEvent::BallMoved { from, fire } => self.trail(from, fire),
+            GameEvent::WallHit(wall) => self.wall(wall),
+            GameEvent::PaddleHit(pos) => self.paddle(pos),
+            GameEvent::LavaSplash(pos) => self.lava_splash(pos),
+            GameEvent::PowerUpCollected { position, .. } => self.pickup(position),
+            GameEvent::BrickDamaged { rect, hits_before } => {
+                self.hit(rect, hits_before, false, false)
+            }
+            GameEvent::BrickDestroyed {
+                rect,
+                hits_before,
+                piercing,
+            } => self.hit(rect, hits_before, true, piercing),
+            GameEvent::LevelCleared => self.celebrate(),
+            GameEvent::BallLost | GameEvent::MinigameWon | GameEvent::MinigameLost => {}
         }
-        let pos = vec2(ball.prev_x, ball.prev_y);
-        if matches!(ball.ball_effect, BallEffect::Fire { .. }) {
-            let p = self.emit(Shape::Ember, pos, ORANGE, 6., (dt * 22.).min(0.25));
+    }
+
+    fn trail(&mut self, pos: Vec2, fire: bool) {
+        if fire {
+            let p = self.emit(Shape::Ember, pos, ORANGE, 6., (STEP * 22.).min(0.25));
             p.velocity = vec2((pos.y * 0.8).sin() * 32., -30.);
         } else {
-            self.emit(Shape::Pixel, pos, ARCADE_GOLD, 4., (dt * 15.).min(0.20));
+            self.emit(Shape::Pixel, pos, ARCADE_GOLD, 4., (STEP * 15.).min(0.20));
         }
     }
-    pub fn wall(&mut self, wall: Wall) {
+    fn wall(&mut self, wall: Wall) {
         self.emit(Shape::Edge(wall), Vec2::ZERO, GOLD, 3., 0.17);
     }
-    pub fn paddle(&mut self, pos: Vec2) {
+    fn paddle(&mut self, pos: Vec2) {
         self.burst(pos, Shape::Pixel, &[WHITE, ARCADE_GOLD, WHITE], 17, 115.);
     }
-    pub fn lava_splash(&mut self, pos: Vec2) {
+    fn lava_splash(&mut self, pos: Vec2) {
         self.burst(
             pos,
             Shape::Pixel,
@@ -125,15 +142,14 @@ impl Effects {
             88.,
         );
     }
-    pub fn pickup(&mut self, pos: Vec2) {
+    fn pickup(&mut self, pos: Vec2) {
         self.emit(Shape::Ring, pos, GOLD, 42., 0.36);
         self.burst(pos, Shape::Pixel, &PARTY, 23, 145.);
     }
-    pub fn hit(&mut self, r: BlockCoordinates, hits: u8, fire: bool) {
+    fn hit(&mut self, r: BlockCoordinates, hits: u8, broken: bool, fire: bool) {
         let size = vec2(r.width, r.height);
         let pos = vec2(r.x, r.y) + size * 0.5;
         self.emit(Shape::Flash(size), pos, WHITE, 0., 0.11);
-        let broken = fire || hits == 1;
         let tint = match hits {
             3 => GOLD,
             2 => SKYBLUE,
@@ -153,7 +169,7 @@ impl Effects {
             self.last_break = Some(pos);
         }
     }
-    pub fn celebrate(&mut self) {
+    fn celebrate(&mut self) {
         if let Some(pos) = self.last_break.take() {
             self.burst(pos, Shape::Confetti, &PARTY, 80, 205.);
             self.burst(pos, Shape::Ember, &[GOLD, WHITE], 20, 130.);
@@ -261,26 +277,33 @@ mod tests {
             width: 50.,
             height: 25.,
         };
-        fx.hit(brick, 2, false);
-        fx.celebrate();
+        fx.on_event(GameEvent::BrickDamaged {
+            rect: brick,
+            hits_before: 2,
+        });
+        fx.on_event(GameEvent::LevelCleared);
         fx.advance(0.6);
         assert!(fx.particles.is_empty());
-        fx.hit(brick, 3, true);
-        fx.celebrate();
+        fx.on_event(GameEvent::BrickDestroyed {
+            rect: brick,
+            hits_before: 3,
+            piercing: true,
+        });
+        fx.on_event(GameEvent::LevelCleared);
         fx.advance(0.6);
         assert_eq!(fx.particles.len(), 80);
-        fx.celebrate();
+        fx.on_event(GameEvent::LevelCleared);
         fx.advance(0.6);
         assert!(fx.particles.is_empty());
     }
     #[test]
     fn next_level_starts_without_particles() {
-        let mut entities = crate::game::GameEntities::new(0, 0, &[]);
-        entities.effects.pickup(Vec2::ZERO);
-        entities.effects.advance(0.1);
-        assert!(!entities.effects.particles.is_empty());
-        entities = crate::game::GameEntities::new(1, 0, &[]);
-        assert!(entities.effects.particles.is_empty());
-        assert_eq!(entities.effects.time, 0.);
+        let mut fx = Effects::default();
+        fx.on_event(GameEvent::PaddleHit(Vec2::ZERO));
+        fx.advance(0.1);
+        assert!(!fx.particles.is_empty());
+        fx.reset();
+        assert!(fx.particles.is_empty());
+        assert_eq!(fx.time, 0.);
     }
 }

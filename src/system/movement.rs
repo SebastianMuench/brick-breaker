@@ -1,13 +1,13 @@
-use macroquad::prelude::*;
+use crate::{
+    WORLD_H,
+    entities::{Ball, FallingPowerUp, Paddle, Rect},
+    events::GameEvent,
+    levels::Grid,
+};
 
-use crate::{WORLD_H, entities::Ball, game::Game};
-
-pub fn increase_speed(game: &mut Game, speed_multiplier: f32) {
-    if game.timers.now > game.timers.next_speed_increase_time {
-        game.timers.next_speed_increase_time = game.timers.now + 10.0;
-        for ball in game.entities.balls.iter_mut() {
-            scale_ball_speed(ball, speed_multiplier);
-        }
+pub fn increase_speed(balls: &mut [Ball], speed_multiplier: f32) {
+    for ball in balls {
+        scale_ball_speed(ball, speed_multiplier);
     }
 }
 
@@ -21,14 +21,22 @@ fn scale_ball_speed(ball: &mut Ball, speed_multiplier: f32) {
     }
 }
 
-pub fn check_ball_out_of_bounds(game: &mut Game) {
-    if game.automatic() {
-        crate::power_ups::kenner::bounce_at_bottom(&mut game.entities.balls);
+pub fn check_ball_out_of_bounds(
+    balls: &mut Vec<Ball>,
+    automatic: bool,
+    events: &mut Vec<GameEvent>,
+) {
+    if automatic {
+        crate::power_ups::kenner::bounce_at_bottom(balls);
         return;
     }
-    game.entities
-        .balls
-        .retain(|ball| ball.is_held() || ball.y - ball.radius <= WORLD_H);
+    balls.retain(|ball| {
+        let keep = ball.is_held() || ball.y - ball.radius <= WORLD_H;
+        if !keep {
+            events.push(GameEvent::BallLost);
+        }
+        keep
+    });
 }
 
 pub fn update_ball_position(balls: &mut [Ball], dt: f32) {
@@ -47,37 +55,30 @@ pub fn update_ball_position(balls: &mut [Ball], dt: f32) {
     }
 }
 
-pub fn update_held_ball_positions(game: &mut Game) {
-    let paddle_hitbox = game
-        .entities
-        .player
-        .active_hitbox(game.active.beer_fountain_end_time > 0.0);
-
-    for ball in game.entities.balls.iter_mut() {
+pub fn update_held_ball_positions(balls: &mut [Ball], paddle_hitbox: Rect) {
+    for ball in balls {
         ball.update_held_position(paddle_hitbox);
     }
 }
 
-pub fn update_falling_power_ups_position(game: &mut Game) {
-    for power_up in game.entities.falling_power_ups.iter_mut() {
+pub fn update_falling_power_ups_position(pickups: &mut [FallingPowerUp]) {
+    for power_up in pickups {
         power_up.y += power_up.velocity_y;
     }
 }
 
-pub fn update_ball_previous_position(game: &mut Game) {
-    for ball in game.entities.balls.iter_mut() {
+pub fn update_ball_previous_position(balls: &mut [Ball]) {
+    for ball in balls {
         ball.prev_x = ball.x;
         ball.prev_y = ball.y;
     }
 }
 
-pub fn update_player_position(game: &mut Game) {
-    if game.entities.grid.mobile() {
-        game.entities
-            .player
-            .fit_mobile_board(crate::draw::board_aspect());
+pub fn update_player_position(player: &mut Paddle, grid: Grid, board_aspect: f32) {
+    if grid.mobile() {
+        player.fit_mobile_board(board_aspect);
     } else {
-        game.entities.player.y = WORLD_H * 0.95;
+        player.y = WORLD_H * 0.95;
     }
 }
 

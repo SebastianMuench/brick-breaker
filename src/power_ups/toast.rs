@@ -1,3 +1,4 @@
+use super::BallModifier;
 use crate::{WORLD_H, WORLD_W, entities::Ball};
 use macroquad::math::{Vec2, vec2};
 
@@ -66,8 +67,10 @@ impl Toast {
         let time = self.elapsed - index as f32 * PERIOD;
         (time < SWEEP && self.elapsed < DURATION).then(|| (time, CAPTIONS[index]))
     }
+}
 
-    pub fn advance(&mut self, dt: f32, balls: &mut [Ball]) {
+impl BallModifier for Toast {
+    fn advance(&mut self, dt: f32, balls: &mut [Ball]) {
         let start = self.elapsed;
         self.elapsed = (start + dt).min(DURATION);
 
@@ -95,6 +98,10 @@ impl Toast {
                 }
             }
         }
+    }
+
+    fn finished(&self) -> bool {
+        self.elapsed >= DURATION
     }
 }
 

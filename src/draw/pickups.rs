@@ -1,4 +1,4 @@
-use crate::{game::GameTextures, power_ups::PowerUp};
+use crate::{assets::GameTextures, power_ups::PowerUp};
 use macroquad::prelude::*;
 
 pub enum Display {

@@ -3,14 +3,14 @@ use macroquad::prelude::*;
 use crate::{WORLD_H, WORLD_W, game::Game};
 
 pub(super) fn draw_beamer(game: &Game) {
-    let remaining = game.active.beamer_remaining;
+    let remaining = game.world.active.beamer_remaining;
     let opacity = if remaining < 2. {
         0.65 + 0.35 * (remaining * 38.).sin()
     } else {
         1.
     };
     let lens = vec2(WORLD_W / 2., WORLD_H - 32.);
-    for ball in &game.entities.balls {
+    for ball in &game.world.entities.balls {
         let Some(x) = ball.projection_x() else {
             continue;
         };
