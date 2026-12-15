@@ -37,6 +37,7 @@ pub fn hud(
     lang: Language,
     level: usize,
     remaining: usize,
+    sauna: &crate::power_ups::sauna::Sauna,
     h: &crate::power_ups::heroes::HeroEffects,
 ) {
     let count = match lang {
@@ -84,6 +85,11 @@ pub fn hud(
             );
             i += 1;
         }
+        if wide {
+            super::sauna::bucket(sauna, 44., 74. + 26. * i as f32);
+        } else {
+            super::sauna::bucket(sauna, 174., 18.);
+        }
         return;
     }
     let extent = screen * (crate::WORLD_H / screen.x.min(screen.y));
@@ -112,6 +118,7 @@ pub fn hud(
             }
         }
     }
+    super::sauna::bucket(sauna, x + 18., y + 10.);
     let y = 5.;
     draw_rectangle(5., y, 132., 20., INK);
     draw_rectangle(6., y + 1., 60., 18., ARCADE_GOLD);

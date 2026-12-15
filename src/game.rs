@@ -201,9 +201,11 @@ impl Game {
     }
 
     pub fn draw_playing(&self) {
-        self.textures
-            .rooms
-            .draw(self.world.entities.level, self.effects.time);
+        self.textures.rooms.draw(
+            self.world.entities.level,
+            self.world.timers.now as f32,
+            self.world.active.sauna.heat,
+        );
         set_game_camera();
         draw::background::shade();
         draw_game(self);
@@ -217,6 +219,7 @@ impl Game {
                 .flatten()
                 .filter(|b| b.hits_left > 0)
                 .count(),
+            &self.world.active.sauna,
             &self.world.entities.heroes,
         );
     }

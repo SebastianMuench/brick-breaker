@@ -22,22 +22,46 @@ impl Rooms {
         }
         Self(rooms)
     }
-    pub fn draw(&self, level: usize, time: f32) {
+    pub fn draw(&self, level: usize, time: f32, heat: f32) {
         set_default_camera();
         let t = &self.0[level];
         let screen = vec2(screen_width(), screen_height());
         let size = t.size() * (screen.x / t.width()).max(screen.y / t.height());
         let origin = (screen - size) * 0.5;
-        draw_texture_ex(
-            t,
-            origin.x,
-            origin.y,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(size),
-                ..Default::default()
-            },
-        );
+        // Shift only the room texture. All gameplay stays in board coordinates.
+        let strips = if heat > 0. { 96 } else { 1 };
+        for i in 0..strips {
+            let f = i as f32 / strips as f32;
+            let shift = heat * screen.y * 0.003 * (f * 52. + time * 5.).sin();
+            let top = (screen.y * f).round();
+            let bottom = (screen.y * (i + 1) as f32 / strips as f32).round();
+            let scale = t.height() / size.y;
+            draw_texture_ex(
+                t,
+                0.,
+                top,
+                WHITE,
+                DrawTextureParams {
+                    source: Some(Rect::new(
+                        (-origin.x + shift) * scale,
+                        (top - origin.y) * scale,
+                        screen.x * scale,
+                        (bottom - top) * scale,
+                    )),
+                    dest_size: Some(vec2(screen.x, bottom - top)),
+                    ..Default::default()
+                },
+            );
+        }
+        if heat > 0. {
+            draw_rectangle(
+                0.,
+                0.,
+                screen.x,
+                screen.y,
+                Color::new(1., 0.35, 0.04, 0.24 * heat),
+            );
+        }
         if ROOMS[level] == COUCHES {
             for (i, (x, y)) in [
                 (0.427, 0.055),

@@ -164,6 +164,14 @@ catalog! {
         centered: true,
         weight: 1,
     },
+    Sauna {
+        name: Localized("Schwitzfässle", "Schwitzfässle"),
+        description: Localized("Die Steine schwitzen 15 Sekunden. Fang 3 Tropfen für einen Extraball!", "Bricks sweat for 15 seconds. Catch 3 drops for an extra ball!"),
+        icon: Icon::Pixel("assets/schwitzfaessle.png"),
+        size: (54., 42.),
+        centered: true,
+        weight: 1,
+    },
 }
 impl PowerUp {
     pub fn info(self) -> &'static ItemInfo {

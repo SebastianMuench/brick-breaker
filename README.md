@@ -12,6 +12,10 @@ references of my friend group.
 
 ## Future Plans
 
+- [ ] Aufguss minigame — Build heat with successful paddle returns. In a timed
+      challenge, use a ladle and water bucket at the stove and watch the
+      thermometer to keep the sauna at the ideal temperature without overheating.
+
 - [x] implement a power up that let's the beer bottle rotate and
       'shoot' a stream that pushes balls up
 - [ ] rebalance power ups (either max amount or way lower drop chance) - this will be ongoing

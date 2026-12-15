@@ -16,6 +16,7 @@ mod pickups;
 pub mod pirates;
 mod pool;
 pub mod result;
+mod sauna;
 mod toast;
 mod ui;
 

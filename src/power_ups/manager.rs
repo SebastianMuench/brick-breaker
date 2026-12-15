@@ -23,6 +23,7 @@ pub struct ActiveEffects {
     pub toast: Option<Toast>,
     pub pool: Option<Pool>,
     pub beamer_remaining: f32,
+    pub sauna: super::sauna::Sauna,
     pub partybox: Option<PartyBox>,
 }
 
@@ -118,6 +119,7 @@ impl ActiveEffects {
             ),
             PowerUp::Kenner => self.kenner = Some(Default::default()),
             PowerUp::Beamer => self.beamer_remaining = 12.,
+            PowerUp::Sauna => self.sauna.activate(),
             PowerUp::Pool => activate_modifier(&mut self.pool),
             PowerUp::PartyBox => activate_modifier(&mut self.partybox),
             PowerUp::Cowbell => activate_modifier(&mut self.toast),
@@ -197,7 +199,14 @@ mod tests {
             let mut entities = GameEntities::new(0, 0, &[]);
             let mut active = ActiveEffects::default();
             let hitbox = entities.player.hitbox();
-            for power_up in [first, PowerUp::ExtraBall, PowerUp::FireBall, last] {
+            let pickups = [
+                first,
+                PowerUp::Sauna,
+                PowerUp::ExtraBall,
+                PowerUp::FireBall,
+                last,
+            ];
+            for power_up in pickups {
                 let (width, height) = power_up.info().size;
                 entities.falling_power_ups.push(FallingPowerUp {
                     x: hitbox.x,
@@ -224,8 +233,9 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            assert!(collected == [first, PowerUp::ExtraBall, PowerUp::FireBall, last]);
+            assert_eq!(collected, pickups);
             assert_eq!(entities.balls.len(), 2);
+            assert!(active.sauna.active());
             assert!(
                 entities
                     .balls

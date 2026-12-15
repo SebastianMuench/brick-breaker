@@ -220,6 +220,9 @@ impl World {
         }
         handle_block_collision(&mut self.entities, self.active.beamer_remaining > 0.);
         update_lava_lamp(&mut self.entities, effect_dt, fountain);
+        self.active
+            .sauna
+            .advance(&mut self.entities, effect_dt, fountain);
         let session = self
             .active
             .collect(&mut self.entities, settings, self.timers.now);
@@ -350,6 +353,43 @@ mod tests {
                 assert_eq!(world.timers.ticks_due(1. / 60., speed), 1);
             }
         }
+    }
+
+    #[test]
+    fn sauna_follows_slowdown_pauses_and_stays_with_its_round() {
+        let settings = GameSettings::default();
+        let mut world = World::new(0, Grid::Portrait, &settings);
+        world.active.sauna.activate();
+        world.entities.balls[0].slow_remaining = STEP;
+        world
+            .active
+            .sauna
+            .drops
+            .push(macroquad::math::vec2(50., 50.));
+        world.tick(PlayerInput::default(), 1., &settings);
+        let remaining = world.active.sauna.remaining;
+        let drop = world.active.sauna.drops[0];
+        assert!((15. - remaining - world.timers.now).abs() < 1e-8);
+        assert!(remaining > 15. - STEP as f64);
+        assert!((drop.y - 50. - 165. * world.timers.now as f32).abs() < 0.001);
+        let RoundOutcome::Minigame(session) =
+            world.resolve_minigame(Minigame::pirates(), ChallengeOutcome::Running)
+        else {
+            panic!()
+        };
+        world.resolve_minigame(session, ChallengeOutcome::Won);
+        assert_eq!(world.timers.ticks_due(0.1, GameSpeed::Normal), 0);
+        assert_eq!(world.active.sauna.remaining, remaining);
+        assert_eq!(world.active.sauna.drops, [drop]);
+        for block in world.entities.blocks.iter_mut().flatten() {
+            block.hits_left = 0;
+        }
+        assert!(matches!(
+            world.resolve_round(None),
+            RoundOutcome::LevelCleared
+        ));
+        let next = World::new(1, Grid::Portrait, &settings);
+        assert!(!next.active.sauna.active() && next.active.sauna.drops.is_empty());
     }
 
     #[test]

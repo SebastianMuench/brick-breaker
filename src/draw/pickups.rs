@@ -44,7 +44,32 @@ pub fn draw(
                     None => (texture, Vec2::from(kind.info().size)),
                 },
             };
+            // Reserve room above the chimney inside the gallery card.
+            let (center, size) =
+                if kind == PowerUp::Sauna && matches!(display, Display::Gallery { .. }) {
+                    (center + vec2(0., size.y * 0.09), size * 0.8)
+                } else {
+                    (center, size)
+                };
             let pos = center - size / 2.;
+            if kind == PowerUp::Sauna {
+                let unit = size / texture.size();
+                for i in 0..3 {
+                    let age = (time * 0.85 + i as f32 / 3.).fract();
+                    let p = pos + unit * vec2(7.5 + age * 5. + (age * 8.).sin(), -age * 8.);
+                    let s = unit * (2. + age * 3.);
+                    draw_rectangle(
+                        p.x - s.x / 2.,
+                        p.y - s.y / 2.,
+                        s.x,
+                        s.y,
+                        Color {
+                            a: tint.a * (1. - age),
+                            ..tint
+                        },
+                    );
+                }
+            }
             draw_texture_ex(
                 texture,
                 pos.x,

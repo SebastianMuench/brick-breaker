@@ -17,6 +17,9 @@ const FIRE_BALL_EFFECT_SCALE: f32 = 1.4;
 
 pub fn draw_game(game: &Game) {
     let color = get_color(game);
+    let sauna = &game.world.active.sauna;
+    let aspect = board_aspect();
+    super::sauna::announcement(sauna, game.settings.language);
 
     if let Some(pool) = &game.world.active.pool {
         super::pool::draw_pool(pool);
@@ -27,12 +30,13 @@ pub fn draw_game(game: &Game) {
     for (j, row) in game.world.entities.blocks.iter().enumerate().take(BLOCKS_H) {
         for (i, block) in row.iter().enumerate().take(BLOCKS_W) {
             if block.hits_left > 0 {
+                let brick = game.world.entities.grid.block_rect(i, j);
                 let crate::entities::BlockCoordinates {
                     x,
                     y,
                     width: block_width,
                     height: block_height,
-                } = game.world.entities.grid.block_rect(i, j);
+                } = brick;
                 let grill_active = game.world.active.grill_end_time > 0.0;
                 let texture = if grill_active {
                     &game.textures.charcoal_block_sheet
@@ -96,11 +100,23 @@ pub fn draw_game(game: &Game) {
                     3.,
                     Color::new(0.06, 0.04, 0.15, 0.38),
                 );
+                if sauna.active() {
+                    super::sauna::face(
+                        brick,
+                        &game.world.entities.balls,
+                        game.world.timers.now as f32,
+                        aspect,
+                    );
+                }
                 // Keep durability readable during rainbow and charcoal effects.
                 if block.hits_left > 1 {
                     let count = block.hits_left as f32;
                     let left = x + (block_width - count * 8.) / 2.;
-                    let top = y + block_height / 2. - 4.;
+                    let top = if sauna.active() {
+                        y + block_height - 9.
+                    } else {
+                        y + block_height / 2. - 4.
+                    };
                     draw_rectangle(
                         left - 1.,
                         top,
@@ -136,7 +152,7 @@ pub fn draw_game(game: &Game) {
 
     game.effects.draw(false);
     // Keep the cap round even when the board is wider than it is tall.
-    let aspect = board_aspect();
+    super::sauna::drops(sauna, aspect);
     for ball in game.world.entities.balls.iter() {
         if ball.slow_remaining > 0. && !ball.is_held() {
             let alpha = (ball.slow_remaining * 6.).min(1.);
@@ -243,7 +259,7 @@ pub fn board_aspect() -> f32 {
     w.max(1) as f32 / h.max(1) as f32
 }
 
-fn game_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
+pub(super) fn game_viewport(width: i32, height: i32) -> (i32, i32, i32, i32) {
     if crate::touch_layout() {
         return mobile_viewport(width, height);
     }
