@@ -103,7 +103,7 @@ pub fn draw_game(game: &Game) {
                 if sauna.active() {
                     super::sauna::face(
                         brick,
-                        &game.world.entities.balls,
+                        &game.textures.sauna_eyes,
                         game.world.timers.now as f32,
                         aspect,
                     );

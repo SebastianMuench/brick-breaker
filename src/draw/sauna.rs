@@ -1,6 +1,6 @@
 use super::arcade::{INK, label, pixel_title};
 use crate::{
-    entities::{Ball, BlockCoordinates},
+    entities::BlockCoordinates,
     power_ups::sauna::{DURATION, RADIUS, Sauna},
     settings::Language,
 };
@@ -9,27 +9,25 @@ use macroquad::prelude::*;
 const WATER: Color = color_u8!(39, 233, 255, 255);
 const BLUE: Color = color_u8!(11, 48, 113, 255);
 
-pub fn face(brick: BlockCoordinates, balls: &[Ball], time: f32, aspect: f32) {
-    let center = vec2(brick.x + brick.width * 0.5, brick.y + 9.);
-    let look = balls
-        .iter()
-        .map(|b| vec2(b.x, b.y) - center)
-        .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
-        .unwrap_or(Vec2::Y)
-        .normalize_or_zero();
+pub fn face(brick: BlockCoordinates, eyes: &Texture2D, time: f32, aspect: f32) {
+    // Leave room for durability marks below and the moving sweat bead on either side.
+    let center = brick.x + brick.width * 0.5;
+    let height = brick.height - 12.;
+    let width = (height * eyes.width() / eyes.height() / aspect).min(brick.width * 0.56);
+    draw_texture_ex(
+        eyes,
+        center - width * 0.5,
+        brick.y + 3.,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(vec2(width, height)),
+            ..Default::default()
+        },
+    );
+
     let seed = brick.x * 0.37 + brick.y * 0.91;
-    let stretch = vec2(1. / aspect, 1.);
-    for side in [-1., 1.] {
-        let eye = center + vec2(side * 6. / aspect, side * 0.6);
-        let r = 5. + side * 0.45;
-        draw_ellipse(eye.x, eye.y, (r + 1.) / aspect, r + 1., 0., INK);
-        draw_ellipse(eye.x, eye.y, r / aspect, r, 0., WHITE);
-        let phase = time * (1.4 + side * 0.08) + seed + side;
-        let pupil = eye + stretch * (look * 0.65 + vec2(phase.sin(), phase.cos()) * 0.12);
-        draw_ellipse(pupil.x, pupil.y, 2.25 / aspect, 2.25, 0., INK);
-    }
     let age = (time * (0.55 + seed.sin() * 0.22) + seed).fract();
-    let x = center.x + brick.width * 0.36 * seed.cos().signum();
+    let x = center + brick.width * 0.36 * seed.cos().signum();
     let y = brick.y + 4. + age * age * (brick.height - 8.);
     let r = (age * 5.).min(2.4);
     draw_rectangle(x - r, y - r, 2. * r, 2.5 * r, BLUE);

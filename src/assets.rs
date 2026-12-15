@@ -15,6 +15,7 @@ pub struct GameTextures {
     pub paddle_outline: Option<Texture2D>,
     pub block: Texture2D,
     pub spider_pig: Texture2D,
+    pub sauna_eyes: Texture2D,
     pub ball: Texture2D,
     pub pickups: PickupTextures,
     pub fire_ball_effects: [Texture2D; FIRE_BALL_FRAMES],
@@ -49,6 +50,8 @@ impl GameTextures {
                 load_texture("assets/yachter-upright.png").await.unwrap(),
             )
         };
+        let sauna_eyes = load_texture("assets/sauna-eyes.png").await.unwrap();
+        sauna_eyes.set_filter(macroquad::texture::FilterMode::Nearest);
         let portraits = load_texture("assets/expedition-heroes.png").await.unwrap();
         portraits.set_filter(macroquad::texture::FilterMode::Nearest);
         let (pirates, box_art) = draw::pirates::Art::load().await;
@@ -67,6 +70,7 @@ impl GameTextures {
             paddle,
             paddle_outline,
             spider_pig: load_texture("assets/spider-pig.png").await.unwrap(),
+            sauna_eyes,
             block: load_texture("assets/block.png").await.unwrap(),
             ball: load_texture("assets/bottle-cap.png").await.unwrap(),
             fire_ball_effects: [
