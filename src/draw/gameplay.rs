@@ -306,6 +306,36 @@ pub fn set_game_camera() {
     });
 }
 
+fn countdown_frame(remaining: f64) -> Option<(&'static str, f32)> {
+    let beats = remaining * 3.;
+    let digit = match beats.ceil() as u8 {
+        3 => "3",
+        2 => "2",
+        1 => "1",
+        _ => return None,
+    };
+    // Each digit pops in and settles during its third of the pause.
+    let age = (beats.ceil() - beats) as f32;
+    Some((digit, 1. + 0.25 * (1. - age).powi(4)))
+}
+
+pub fn draw_countdown(remaining: f64) {
+    let Some((digit, scale)) = countdown_frame(remaining) else {
+        return;
+    };
+    // Center on the playable area, excluding the drag space on phones.
+    let (width, height) = screen_size();
+    let viewport = game_viewport(width as i32, height as i32);
+    let side = viewport.2.min(viewport.3) as f32;
+    set_camera(&Camera2D {
+        viewport: Some(viewport),
+        zoom: vec2(2. / viewport.2 as f32, 2. / viewport.3 as f32),
+        ..Default::default()
+    });
+    let unit = (side / 54. * scale).round().max(1.);
+    super::arcade::pixel_title(digit, -3.875 * unit, unit);
+}
+
 fn get_color(game: &Game) -> Color {
     if game.world.active.rainbow_mode_end_time > 0.0 {
         let t = game.world.timers.now as f32;
@@ -322,6 +352,17 @@ fn get_color(game: &Game) -> Color {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn countdown_shows_three_equal_beats_then_disappears() {
+        for (frame, digit) in ["3", "2", "1"].iter().enumerate() {
+            for i in 0..20 {
+                let left = (60 - frame * 20 - i) as f64 / 60.;
+                assert_eq!(super::countdown_frame(left).unwrap().0, *digit);
+            }
+        }
+        assert!(super::countdown_frame(0.).is_none());
+    }
+
     use super::*;
 
     #[test]

@@ -38,6 +38,10 @@ two and gold bricks take three. The dots show how many hits a reinforced
 brick has left. Fireballs break any brick immediately. Power-ups drop
 only when a brick breaks.
 
+After a minigame, a quick 3–2–1 countdown gives you a moment to spot the
+balls before play resumes. The whole countdown lasts one second at every game speed.
+If a reward clears the board, the result appears immediately.
+
 Tap or press Space to advance after clearing a level. On Victory or Game
 Over, use Up and Down to choose between playing again and the main menu.
 Press Enter or Space to confirm, or Esc to return to the menu. A retry
@@ -144,7 +148,8 @@ Tap a card and a highlighted tile, or use Left/Right for cards, Up/Down
 for destinations and Enter or Space to move. At the temple, tap one of
 three heroes or choose with Left/Right and confirm. For Nathan's Three
 Wishes, tap bricks or use the arrows and confirm each target. The level
-clock stays frozen until the last choice. Hero effects reset each level.
+clock stays frozen through the choices and the one-second pause. Hero
+effects reset each level.
 
 ## Verräter an Bord!
 

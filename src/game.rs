@@ -153,6 +153,7 @@ impl Game {
             }
             GameState::Playing => {
                 self.draw_playing();
+                draw::draw_countdown(self.world.timers.resume_fraction());
                 if self.pointer_controls || self.world.automatic() {
                     set_default_camera();
                     draw::draw_pause_button();

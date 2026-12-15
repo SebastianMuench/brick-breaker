@@ -77,16 +77,22 @@ impl GameEntities {
 // Movement constants are distances per tick at the target arcade pace.
 const TICKS_PER_SECOND: f64 = 90.;
 pub const STEP: f32 = (1. / TICKS_PER_SECOND) as f32;
+const POST_MINIGAME_PAUSE: f64 = 1.;
 
 #[derive(Clone)]
 pub struct GameTimers {
     fractional_ticks: f64,
+    resume_delay: f64,
     // Level clock advances only during live play.
     pub now: f64,
     next_speed_increase_time: f64,
 }
 
 impl GameTimers {
+    pub fn resume_fraction(&self) -> f64 {
+        self.resume_delay / POST_MINIGAME_PAUSE
+    }
+
     // Match timed bonuses to the slowest free ball, even after the last wave.
     fn advance(&mut self, balls: &[Ball]) -> f32 {
         let factor = if balls.iter().any(|b| !b.is_held() && b.slow_remaining > 0.) {
@@ -100,8 +106,12 @@ impl GameTimers {
 
     pub fn ticks_due(&mut self, elapsed: f32, speed: GameSpeed) -> u32 {
         // Bound catch-up after a stall or a backgrounded tab.
-        self.fractional_ticks +=
-            f64::from(elapsed).clamp(0., 0.1) * TICKS_PER_SECOND * speed.multiplier();
+        let elapsed = f64::from(elapsed).clamp(0., 0.1);
+        // Show the board for a full second at any game speed. Only the part
+        // of a frame after the pause can contribute to live gameplay.
+        let paused = self.resume_delay.min(elapsed);
+        self.resume_delay -= paused;
+        self.fractional_ticks += (elapsed - paused) * TICKS_PER_SECOND * speed.multiplier();
         let ticks = self.fractional_ticks.floor();
         self.fractional_ticks -= ticks;
         ticks as u32
@@ -110,6 +120,7 @@ impl GameTimers {
     fn new() -> Self {
         GameTimers {
             fractional_ticks: 0.,
+            resume_delay: 0.,
             now: 0.,
             next_speed_increase_time: 10.0,
         }
@@ -179,7 +190,11 @@ impl World {
             ChallengeOutcome::Lost => GameEvent::MinigameLost,
         };
         self.entities.events.push(event);
-        self.resolve_round(None)
+        let outcome = self.resolve_round(None);
+        if matches!(outcome, RoundOutcome::Playing) {
+            self.timers.resume_delay = POST_MINIGAME_PAUSE;
+        }
+        outcome
     }
 
     // A terminal result takes precedence over a challenge caught on the same tick.
@@ -321,6 +336,30 @@ mod tests {
     }
 
     #[test]
+    fn both_minigame_results_give_one_second_to_react_at_every_speed() {
+        for result in [ChallengeOutcome::Won, ChallengeOutcome::Lost] {
+            for speed in [GameSpeed::Slow, GameSpeed::Normal, GameSpeed::Fast] {
+                let mut world = World::new(0, Grid::Standard, &GameSettings::default());
+                assert!(matches!(
+                    world.resolve_minigame(Minigame::pirates(), result),
+                    RoundOutcome::Playing
+                ));
+                for _ in 0..60 {
+                    assert_eq!(world.timers.ticks_due(1. / 60., speed), 0);
+                }
+                assert_eq!(world.timers.ticks_due(1. / 60., speed), 1);
+            }
+        }
+    }
+
+    #[test]
+    fn resume_only_counts_the_live_part_of_a_frame() {
+        let mut timers = GameTimers::new();
+        timers.resume_delay = 0.075;
+        assert_eq!(timers.ticks_due(0.1, GameSpeed::Normal), 2);
+    }
+
+    #[test]
     fn kraken_break_precedes_completion_and_final_celebration() {
         use crate::minigames::pirates::{Challenge, Input};
         let settings = GameSettings::default();
@@ -353,6 +392,7 @@ mod tests {
             ]
         ));
         assert_eq!(world.timers.now, 0.);
+        assert_eq!(world.timers.resume_delay, 0.);
     }
 
     #[test]

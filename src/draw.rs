@@ -19,7 +19,7 @@ pub mod result;
 mod toast;
 mod ui;
 
-pub use gameplay::{board_aspect, draw_game, paddle_target, set_game_camera};
+pub use gameplay::{board_aspect, draw_countdown, draw_game, paddle_target, set_game_camera};
 pub use options::{
     SettingAction, back_at, draw_item_overview, draw_settings, item_at, page_at, setting_at,
 };
