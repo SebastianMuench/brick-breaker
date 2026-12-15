@@ -18,7 +18,7 @@ references of my friend group.
 - [ ] Nice Game Won/Lost Screens
 - [ ] stylized background
 - [x] handling the paddle height scaling
-- [x] three progressively harder levels
+- [x] six progressively harder levels
 - [x] multi-hit bricks
 - [x] add a menu
 - [ ] create background music
@@ -33,7 +33,7 @@ references of my friend group.
 
 ## Levels
 
-Clear all three boards to win. Silver bricks take one hit, blue bricks take
+Clear all six boards to win. Silver bricks take one hit, blue bricks take
 two and gold bricks take three. The dots show how many hits a reinforced
 brick has left. Fireballs break any brick immediately. Power-ups drop
 only when a brick breaks.

@@ -3,7 +3,7 @@ use macroquad::prelude::*;
 
 // Repeated paths share a single GPU texture.
 const COUCHES: &str = "assets/room-couches.png";
-const ROOMS: [&str; LEVEL_COUNT] = [COUCHES, COUCHES, COUCHES];
+const ROOMS: [&str; LEVEL_COUNT] = [COUCHES; LEVEL_COUNT];
 
 #[derive(Clone)]
 pub struct Rooms(Vec<Texture2D>);
