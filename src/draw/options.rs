@@ -15,9 +15,11 @@ fn setting_row(view: Rect, layout: Layout, index: usize) -> Rect {
         (view.w - 20.).min(408.)
     };
     if layout == Layout::Wide {
-        return Rect::new(-w / 2., -114. + index as f32 * 50., w, 44.);
+        let w = ((view.w - 32.) / 2.).min(300.);
+        let x = if index.is_multiple_of(2) { -w - 6. } else { 6. };
+        return Rect::new(x, -94. + (index / 2) as f32 * 58., w, 50.);
     }
-    Rect::new(-w / 2., -82. + index as f32 * 60., w, 52.)
+    Rect::new(-w / 2., -151. + index as f32 * 51., w, 45.)
 }
 
 fn selector(row: Rect, previous: bool) -> Rect {
@@ -68,6 +70,7 @@ pub enum SettingAction {
     Previous,
     Next,
     Speed(GameSpeed),
+    Volume(u8),
 }
 
 fn speed_slot(row: Rect, speed: GameSpeed) -> Rect {
@@ -114,7 +117,30 @@ fn draw_speed(row: Rect, mid: f32, selected: GameSpeed, icons: &[Texture2D; 3]) 
     }
 }
 
-pub fn setting_at(point: Vec2) -> Option<(SettingOption, SettingAction)> {
+fn volume_at(row: Rect, x: f32) -> u8 {
+    (((x - (row.right() - 144.)) / 130.).clamp(0., 1.) * 10.).round() as u8
+}
+
+pub fn settings_input(
+    menu: &mut SettingsMenuState,
+    press: Option<Vec2>,
+) -> Option<(SettingOption, SettingAction)> {
+    if let Some(p) = press {
+        let tapped = setting_at(p);
+        menu.dragging = tapped
+            .and_then(|(opt, action)| matches!(action, SettingAction::Volume(_)).then_some(opt));
+        return tapped;
+    }
+    if !is_mouse_button_down(MouseButton::Left) {
+        menu.dragging = None;
+    }
+    let option = menu.dragging?;
+    let row = setting_row(viewport(), layout(), option as usize);
+    let point = camera(viewport()).screen_to_world(mouse_position().into());
+    Some((option, SettingAction::Volume(volume_at(row, point.x))))
+}
+
+fn setting_at(point: Vec2) -> Option<(SettingOption, SettingAction)> {
     let point = camera(viewport()).screen_to_world(point);
     SettingOption::ALL
         .into_iter()
@@ -124,7 +150,12 @@ pub fn setting_at(point: Vec2) -> Option<(SettingOption, SettingAction)> {
             if !row.contains(point) {
                 return None;
             }
-            let action = if option == SettingOption::Speed {
+            let action = if matches!(option, SettingOption::Music | SettingOption::Effects) {
+                if point.x < row.right() - 154. {
+                    return None;
+                }
+                SettingAction::Volume(volume_at(row, point.x))
+            } else if option == SettingOption::Speed {
                 GameSpeed::ALL
                     .into_iter()
                     .find(|&speed| speed_slot(row, speed).contains(point))
@@ -200,26 +231,16 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings, icons: &
     } else {
         pixel_title(
             lang.pick("OPTIONEN", "SETTINGS"),
-            -208.,
-            if crate::touch_layout() { 6. } else { 7. },
+            -219.,
+            if crate::touch_layout() { 5.5 } else { 6. },
         );
-        // Three moving faders echo the option controls below.
-        for (i, color) in [CORAL, ARCADE_GOLD, SKYBLUE].into_iter().enumerate() {
-            let y = -141. + i as f32 * 20.;
-            let x = 43. * (t * 1.6 + i as f32 * 2.1).sin();
-            draw_rectangle(-71., y - 3., 142., 6., PANEL);
-            draw_rectangle(-71., y - 3., 71. + x, 6., color);
-            draw_rectangle(x - 7., y - 9., 14., 20., INK);
-            draw_rectangle(x - 7., y - 9., 14., 17., WHITE);
-            draw_rectangle(x - 3., y - 5., 6., 9., color);
-        }
     }
     let hover = setting_at(mouse_position().into()).map(|(option, _)| option);
     for (i, option) in SettingOption::ALL.into_iter().enumerate() {
         let rect = setting_row(viewport(), layout(), i);
         if option == SettingOption::Fullscreen && settings.fullscreen.is_none() {
             let mid = button_face(rect, PANEL, BLACK, false);
-            label(option.label(lang), rect.x + rect.w * 0.25, mid, 19, MUTED);
+            label(option.label(lang), rect.x + rect.w * 0.21, mid, 17, MUTED);
             label(
                 settings.value_label(option),
                 rect.x + rect.w * 0.72,
@@ -234,13 +255,41 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings, icons: &
             option == menu.selected_option(),
             hover == Some(option),
         );
+        if matches!(option, SettingOption::Music | SettingOption::Effects) {
+            let volume = if option == SettingOption::Music {
+                settings.music_volume
+            } else {
+                settings.effects_volume
+            };
+            let start = rect.right() - 144.;
+            let thumb = start + 13. * f32::from(volume);
+            label(
+                option.label(lang),
+                (rect.x + start - 10.) / 2.,
+                mid,
+                if rect.w < 265. { 17 } else { 20 },
+                text,
+            );
+            draw_rectangle(start - 10., mid - 19., 150., 38., INK);
+            draw_rectangle(start, mid - 3., 130., 6., PANEL);
+            draw_rectangle(start, mid - 3., thumb - start, 6., SKYBLUE);
+            draw_rectangle(
+                thumb - 7.,
+                mid - 12.,
+                14.,
+                24.,
+                if volume == 0 { CORAL } else { ARCADE_GOLD },
+            );
+            draw_rectangle(thumb - 2., mid - 7., 4., 14., INK);
+            continue;
+        }
         if option == SettingOption::Speed {
             if crate::touch_layout() {
                 label(
                     option.label(lang),
                     (rect.x + selector(rect, true).x) / 2.,
                     mid,
-                    20,
+                    if rect.w < 265. { 15 } else { 20 },
                     text,
                 );
             } else {
@@ -257,7 +306,13 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings, icons: &
             } else {
                 option.label(lang)
             };
-            label(title, (rect.x + prev.x) / 2., mid, 20, text);
+            label(
+                title,
+                (rect.x + prev.x) / 2.,
+                mid,
+                if rect.w < 265. { 15 } else { 20 },
+                text,
+            );
             draw_rectangle(prev.x, mid - 22., next.right() - prev.x, 44., INK);
             label(
                 settings.value_label(option),
@@ -278,7 +333,7 @@ pub fn draw_settings(menu: &SettingsMenuState, settings: &GameSettings, icons: &
     }
     match layout() {
         Layout::Portrait => label(
-            lang.pick("Pfeile oder Emote antippen", "Tap the arrows or an emote"),
+            lang.pick("Tippen oder Regler ziehen", "Tap or drag a slider"),
             0.,
             166.,
             17,
@@ -483,11 +538,23 @@ mod tests {
             let mut bottom = view.y;
             for i in 0..SettingOption::ALL.len() {
                 let row = setting_row(view, layout, i);
-                assert!(row.y > bottom && row.h >= 44.);
+                if layout == Layout::Wide && i % 2 == 1 {
+                    assert!(!row.overlaps(&setting_row(view, layout, i - 1)));
+                } else {
+                    assert!(row.y > bottom && row.h >= 44.);
+                }
                 bottom = row.bottom() + 5.; // button shadow
             }
             assert!(bottom < back_button(view, layout).y);
         }
+    }
+
+    #[test]
+    fn volume_targets_clamp_drags_and_round_to_steps() {
+        let row = Rect::new(-150., 0., 300., 45.);
+        assert_eq!(volume_at(row, -100.), 0);
+        assert_eq!(volume_at(row, 71.), 5);
+        assert_eq!(volume_at(row, 260.), 10);
     }
 
     #[test]

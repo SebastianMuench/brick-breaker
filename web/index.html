@@ -36,6 +36,20 @@
 				register_plugin({ env }) {
 					const touch = matchMedia('(pointer: coarse)').matches;
 					env.seppong_touch_layout = () => touch;
+					// Keep the game playable when Web Audio or Ogg decoding is unavailable.
+					const initAudio = env.audio_init;
+					let audioReady = false;
+					env.audio_init = () => {
+						if (!new Audio().canPlayType('audio/ogg; codecs="vorbis"')) return;
+						try {
+							initAudio();
+							audioReady = true;
+						} catch (error) {
+							console.warn('Seppong audio unavailable', error);
+						}
+					};
+					env.seppong_audio_available = () => audioReady;
+
 
 					const target = document.getElementById('glcanvas');
 					const doc = target.ownerDocument;

@@ -1,4 +1,4 @@
-use crate::{system::destroy_block, world::GameEntities};
+use crate::{events::GameEvent, system::destroy_block, world::GameEntities};
 
 pub const DURATION: f32 = 12.;
 pub const FALL: f32 = 0.9;
@@ -46,6 +46,7 @@ impl SpiderPig {
             let count = bricks.clone().count();
             if count > 0 {
                 self.target = bricks.nth(macroquad::rand::gen_range(0, count));
+                entities.events.push(GameEvent::WebShot);
             }
         }
         if let Some((row, col)) = self.target {
@@ -55,6 +56,7 @@ impl SpiderPig {
                 if entities.blocks[row][col].hits_left == 0 {
                     self.target = None;
                 } else if phase >= FLIGHT {
+                    entities.events.push(GameEvent::WebAttached);
                     destroy_block(entities, row, col);
                 }
             }
@@ -105,6 +107,22 @@ mod tests {
                 assert!(!pig.advance(&mut entities, dt));
             }
             assert_eq!(count(&entities), start - 6);
+            assert_eq!(
+                entities
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e, GameEvent::WebShot))
+                    .count(),
+                6
+            );
+            assert_eq!(
+                entities
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e, GameEvent::WebAttached))
+                    .count(),
+                6
+            );
             assert!(pig.web().is_none());
             assert!(pig.advance(&mut entities, FALL + dt));
             assert_eq!(count(&entities), start - 6);
@@ -122,6 +140,12 @@ mod tests {
         pig.advance(&mut entities, FLIGHT);
         assert!(pig.web().is_none());
         assert_eq!(entities.falling_power_ups.len(), 1);
+        assert!(
+            !entities
+                .events
+                .iter()
+                .any(|e| matches!(e, GameEvent::WebAttached))
+        );
     }
 
     #[test]

@@ -41,12 +41,8 @@ pub fn update(
                 return Action::Show(GameState::Menu);
             }
             if matches!(state, GameState::Settings) {
-                options::settings(
-                    &mut ui.settings_menu,
-                    settings,
-                    press.and_then(draw::setting_at),
-                    is_key_pressed,
-                )
+                let tapped = draw::settings_input(&mut ui.settings_menu, press);
+                options::settings(&mut ui.settings_menu, settings, tapped, is_key_pressed)
             } else {
                 let item = press.and_then(|p| draw::item_at(&ui.gallery, p));
                 options::gallery(

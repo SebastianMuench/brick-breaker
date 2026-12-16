@@ -115,7 +115,13 @@ impl Effects {
                 piercing,
             } => self.hit(rect, hits_before, true, piercing),
             GameEvent::LevelCleared => self.celebrate(),
-            GameEvent::BallLost | GameEvent::MinigameWon | GameEvent::MinigameLost => {}
+            GameEvent::ToastClink
+            | GameEvent::BassWave(_)
+            | GameEvent::WebShot
+            | GameEvent::WebAttached
+            | GameEvent::BallLost
+            | GameEvent::MinigameWon
+            | GameEvent::MinigameLost => {}
         }
     }
 

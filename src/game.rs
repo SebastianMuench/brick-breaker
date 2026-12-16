@@ -1,11 +1,13 @@
 use crate::{
     assets::GameTextures,
+    audio::Audio,
     draw::{
         self, draw_game, draw_item_overview, draw_menu, draw_pause, draw_settings, set_game_camera,
     },
     input::PlayerControls,
     levels::Grid,
     menu::{PauseAction, ResultAction, UiState},
+    minigames::{Minigame, seppong::Phase},
     screens::{self, Action},
     settings::GameSettings,
     state::GameState::{self, Menu},
@@ -18,8 +20,8 @@ use macroquad::{
     time::get_frame_time,
 };
 
-#[derive(Clone)]
 pub struct Game {
+    audio: Audio,
     pub world: World,
     pub effects: draw::particles::Effects,
     pub textures: GameTextures,
@@ -35,6 +37,7 @@ impl Game {
         let settings = GameSettings::default();
 
         Game {
+            audio: Audio::new(&settings),
             world: World::new(0, Grid::Standard, &settings),
             effects: Default::default(),
             textures,
@@ -117,6 +120,8 @@ impl Game {
                 self.apply_action(action);
             }
         }
+        self.audio
+            .update(self.state, self.world.entities.level, &self.settings);
     }
 
     fn apply_action(&mut self, action: Action) {
@@ -185,8 +190,13 @@ impl Game {
     }
 
     fn apply_outcome(&mut self, outcome: RoundOutcome) {
+        // The small board shares collision sounds but has its own coordinates.
+        let mini_board = matches!(self.state, GameState::Minigame(Minigame::Seppong(c)) if c.phase == Phase::Play);
         for &event in &self.world.entities.events {
-            self.effects.on_event(event);
+            self.audio.on_event(event, self.settings.effects_volume);
+            if !mini_board {
+                self.effects.on_event(event);
+            }
         }
         self.state = match outcome {
             RoundOutcome::Playing => GameState::Playing,

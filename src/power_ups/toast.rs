@@ -62,6 +62,13 @@ pub struct Toast {
 }
 
 impl Toast {
+    pub fn clinks_within(&self, dt: f32) -> bool {
+        (0..CAPTIONS.len()).any(|i| {
+            let at = i as f32 * PERIOD + CLINK;
+            self.elapsed < at && self.elapsed + dt >= at
+        })
+    }
+
     pub fn current_sweep(&self) -> Option<(f32, &'static str)> {
         let index = (self.elapsed / PERIOD) as usize;
         let time = self.elapsed - index as f32 * PERIOD;

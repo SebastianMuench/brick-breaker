@@ -2,6 +2,7 @@ use super::{ChallengeOutcome, Reward};
 use crate::{
     PADDLE_MOVE_DELTA, WORLD_H, WORLD_W,
     entities::{Ball, BlockCoordinates},
+    events::{GameEvent, Wall},
     input::PlayerInput,
     settings::GameSpeed,
     system::{block_contact, calculate_paddle_bounce_velocity},
@@ -12,6 +13,7 @@ use macroquad::prelude::*;
 const HITS_PER_BRICK: u8 = 1;
 const LAST_DEPTH: u8 = 4;
 pub const ZOOM_TIME: f32 = 0.8;
+pub const SCRATCH_TIME: f32 = ZOOM_TIME * 0.7;
 pub const LIMIT: f32 = 15.;
 pub const TOP: f32 = 65.;
 pub const EDGE: f32 = 12.;
@@ -101,7 +103,7 @@ impl Challenge {
                 self.accumulator += dt * speed.multiplier() as f32;
                 while self.accumulator >= STEP && self.phase == Phase::Play {
                     self.accumulator -= STEP;
-                    self.tick(input);
+                    self.tick(input, &mut world.entities.events);
                 }
             }
             Phase::Finale if self.elapsed >= 1.8 => self.enter(Phase::Reward),
@@ -123,7 +125,7 @@ impl Challenge {
         ChallengeOutcome::Running
     }
 
-    fn tick(&mut self, input: PlayerInput) {
+    fn tick(&mut self, input: PlayerInput, events: &mut Vec<GameEvent>) {
         let old = self.paddle.x;
         let direction = i8::from(input.right) - i8::from(input.left);
         self.paddle.x = (input.target_x.map_or(old, |x| x - self.paddle.w / 2.)
@@ -152,10 +154,16 @@ impl Challenge {
         b.y += b.velocity_y;
         let bound = EDGE + b.radius;
         if b.x < bound || b.x > WORLD_W - bound {
+            events.push(GameEvent::WallHit(if b.x < bound {
+                Wall::Left
+            } else {
+                Wall::Right
+            }));
             b.x = b.x.clamp(bound, WORLD_W - bound);
             b.velocity_x = -b.velocity_x;
         }
         if b.y < TOP + b.radius {
+            events.push(GameEvent::WallHit(Wall::Top));
             b.y = TOP + b.radius;
             b.velocity_y = b.velocity_y.abs();
         }
@@ -164,11 +172,13 @@ impl Challenge {
             && b.y + b.radius >= self.paddle.y
             && (self.paddle.x..=self.paddle.right()).contains(&b.x)
         {
+            events.push(GameEvent::PaddleHit(vec2(b.x, self.paddle.y)));
             b.y = self.paddle.y - b.radius;
             (b.velocity_x, b.velocity_y) =
                 calculate_paddle_bounce_velocity(b.velocity_x, b.velocity_y, self.paddle.x - old);
         }
         if b.y - b.radius > WORLD_H {
+            events.push(GameEvent::BallLost);
             self.enter(Phase::Reward);
             return;
         }
@@ -178,6 +188,11 @@ impl Challenge {
             .min_by(|a, b| a.1.time.total_cmp(&b.1.time));
         if let Some((i, hit)) = first {
             hit.bounce(b);
+            events.push(GameEvent::BrickDestroyed {
+                rect: brick(i),
+                hits_before: 1,
+                piercing: false,
+            });
             self.bricks[i] = false;
             self.earned += HITS_PER_BRICK;
             if self.bricks.iter().filter(|&&live| !live).count() == DROP_AT {

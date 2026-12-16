@@ -264,6 +264,22 @@ impl World {
                 });
             }
         }
+        if let Some(i) = self
+            .active
+            .partybox
+            .as_ref()
+            .and_then(|b| b.next_wave(STEP))
+        {
+            entities.events.push(GameEvent::BassWave(i));
+        }
+        if self
+            .active
+            .toast
+            .as_ref()
+            .is_some_and(|t| t.clinks_within(effect_dt))
+        {
+            entities.events.push(GameEvent::ToastClink);
+        }
         self.active
             .after_movement(&mut entities.balls, STEP, effect_dt);
         let automatic = self.automatic();

@@ -20,6 +20,14 @@ pub struct PartyBox {
 }
 
 impl PartyBox {
+    // The pickup event launches wave zero.
+    pub fn next_wave(&self, step: f32) -> Option<usize> {
+        (1..PULSES).find(|&i| {
+            let at = i as f32 * INTERVAL;
+            self.elapsed < at && self.elapsed + step >= at
+        })
+    }
+
     // Use the same origin and radius for drawing and hit detection.
     pub fn waves(&self) -> impl Iterator<Item = (Vec2, f32)> {
         (0..PULSES).filter_map(|i| {

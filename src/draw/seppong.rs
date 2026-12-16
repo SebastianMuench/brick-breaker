@@ -62,8 +62,8 @@ pub fn draw(game: &Game, c: Challenge) {
     super::set_game_camera();
     if matches!(c.phase, Phase::Zoom | Phase::Finale) {
         let t = c.elapsed / ZOOM_TIME;
-        if c.phase == Phase::Finale && t >= 0.7 {
-            finale(game, c.elapsed - 0.7 * ZOOM_TIME);
+        if c.phase == Phase::Finale && c.elapsed >= SCRATCH_TIME {
+            finale(game, c.elapsed - SCRATCH_TIME);
             return;
         }
         let h = 105. + 1495. * t.powi(4);

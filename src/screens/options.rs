@@ -27,6 +27,14 @@ pub(super) fn settings(
     }
     if let Some((option, action)) = tapped {
         menu.selected_option = option;
+        if let SettingAction::Volume(value) = action {
+            match option {
+                SettingOption::Music => settings.music_volume = value,
+                SettingOption::Effects => settings.effects_volume = value,
+                _ => unreachable!(),
+            }
+            return Action::Stay;
+        }
         if let SettingAction::Speed(speed) = action {
             settings.speed = speed;
             return Action::Stay;
@@ -46,7 +54,10 @@ pub(super) fn settings(
     }
 
     match selected_option {
-        SettingOption::Language | SettingOption::Speed => Action::Stay,
+        SettingOption::Language
+        | SettingOption::Speed
+        | SettingOption::Music
+        | SettingOption::Effects => Action::Stay,
         SettingOption::Fullscreen => settings.fullscreen.map_or(Action::Stay, Action::Fullscreen),
         SettingOption::ItemFrequency => Action::RefreshDrops,
     }
@@ -126,6 +137,30 @@ mod tests {
             });
             assert!(settings.enabled_items.contains(&item));
         }
+    }
+
+    #[test]
+    fn keyboard_and_slider_volumes_are_independent_and_bounded() {
+        let mut prefs = GameSettings::default();
+        let mut menu = SettingsMenuState::default();
+        for (option, value) in [(SettingOption::Music, 0), (SettingOption::Effects, 10)] {
+            settings(
+                &mut menu,
+                &mut prefs,
+                Some((option, SettingAction::Volume(value))),
+                |_| false,
+            );
+            settings(&mut menu, &mut prefs, None, |key| {
+                key == if value == 0 {
+                    KeyCode::Left
+                } else {
+                    KeyCode::Right
+                }
+            });
+        }
+        assert_eq!((prefs.music_volume, prefs.effects_volume), (0, 10));
+        settings(&mut menu, &mut prefs, None, |key| key == KeyCode::Left);
+        assert_eq!((prefs.music_volume, prefs.effects_volume), (0, 9));
     }
 
     #[test]

@@ -20,24 +20,30 @@ impl Language {
     }
 }
 
-#[derive(Copy, Clone, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SettingOption {
     Fullscreen,
     ItemFrequency,
     Speed,
     Language,
+    Music,
+    Effects,
 }
 
 impl SettingOption {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 6] = [
         Self::Fullscreen,
         Self::ItemFrequency,
         Self::Speed,
         Self::Language,
+        Self::Music,
+        Self::Effects,
     ];
 
     pub fn label(self, lang: Language) -> &'static str {
         match self {
+            Self::Music => lang.pick("Musik", "Music"),
+            Self::Effects => lang.pick("Effekte", "Effects"),
             Self::Speed => lang.pick("Tempo", "Speed"),
             Self::Language => lang.pick("Sprache", "Language"),
             Self::Fullscreen => lang.pick("Vollbild", "Fullscreen"),
@@ -50,13 +56,17 @@ impl SettingOption {
             Self::Fullscreen => Self::ItemFrequency,
             Self::ItemFrequency => Self::Speed,
             Self::Speed => Self::Language,
-            Self::Language => Self::Fullscreen,
+            Self::Language => Self::Music,
+            Self::Music => Self::Effects,
+            Self::Effects => Self::Fullscreen,
         }
     }
 
     pub fn previous(self) -> Self {
         match self {
-            Self::Fullscreen => Self::Language,
+            Self::Fullscreen => Self::Effects,
+            Self::Effects => Self::Music,
+            Self::Music => Self::Language,
             Self::Language => Self::Speed,
             Self::Speed => Self::ItemFrequency,
             Self::ItemFrequency => Self::Fullscreen,
@@ -136,6 +146,8 @@ pub struct GameSettings {
     /// None when the host cannot enter fullscreen.
     pub fullscreen: Option<bool>,
     pub speed: GameSpeed,
+    pub music_volume: u8,
+    pub effects_volume: u8,
     pub item_frequency: ItemFrequency,
 }
 
@@ -146,6 +158,8 @@ impl Default for GameSettings {
             language: Language::default(),
             fullscreen: Some(false),
             speed: GameSpeed::default(),
+            music_volume: 6,
+            effects_volume: 8,
             item_frequency: ItemFrequency::Normal,
         }
     }
@@ -176,7 +190,7 @@ impl GameSettings {
     pub fn value_label(&self, option: SettingOption) -> &'static str {
         let lang = self.language;
         match option {
-            SettingOption::Speed => "", // The selector draws emotes.
+            SettingOption::Speed | SettingOption::Music | SettingOption::Effects => "",
             SettingOption::Language => lang.pick("Deutsch", "English"),
             SettingOption::Fullscreen => match self.fullscreen {
                 Some(true) => lang.pick("AN", "ON"),
@@ -190,6 +204,10 @@ impl GameSettings {
     pub fn select_next_value(&mut self, option: SettingOption) {
         match option {
             SettingOption::Speed => self.speed = self.speed.cycle(1),
+            SettingOption::Music => self.music_volume = self.music_volume.saturating_add(1).min(10),
+            SettingOption::Effects => {
+                self.effects_volume = self.effects_volume.saturating_add(1).min(10)
+            }
             SettingOption::Language => self.language.toggle(),
             SettingOption::Fullscreen => self.fullscreen = self.fullscreen.map(|on| !on),
             SettingOption::ItemFrequency => {
@@ -201,6 +219,8 @@ impl GameSettings {
     pub fn select_previous_value(&mut self, option: SettingOption) {
         match option {
             SettingOption::Speed => self.speed = self.speed.cycle(-1),
+            SettingOption::Music => self.music_volume = self.music_volume.saturating_sub(1),
+            SettingOption::Effects => self.effects_volume = self.effects_volume.saturating_sub(1),
             SettingOption::Language => self.language.toggle(),
             SettingOption::Fullscreen => self.fullscreen = self.fullscreen.map(|on| !on),
             SettingOption::ItemFrequency => {
@@ -213,12 +233,14 @@ impl GameSettings {
 #[derive(Clone)]
 pub struct SettingsMenuState {
     pub(crate) selected_option: SettingOption,
+    pub(crate) dragging: Option<SettingOption>,
 }
 
 impl Default for SettingsMenuState {
     fn default() -> Self {
         Self {
             selected_option: SettingOption::Fullscreen,
+            dragging: None,
         }
     }
 }
@@ -262,7 +284,7 @@ mod tests {
         assert!(menu.selected_option() == SettingOption::ItemFrequency);
         menu.select_previous();
         menu.skip_disabled(&settings, true);
-        assert!(menu.selected_option() == SettingOption::Language);
+        assert!(menu.selected_option() == SettingOption::Effects);
         settings.select_next_value(SettingOption::Fullscreen);
         assert_eq!(settings.fullscreen, None);
         assert_eq!(
@@ -329,10 +351,8 @@ mod tests {
     #[test]
     fn language_defaults_to_german_and_switches_both_ways() {
         let mut settings = GameSettings::default();
-        let mut menu = SettingsMenuState::default();
-        menu.select_previous();
-        let option = menu.selected_option();
-        assert!(option == SettingOption::Language);
+        let option = SettingOption::Speed.next();
+        assert_eq!(option, SettingOption::Language);
         assert_eq!(settings.value_label(option), "Deutsch");
         settings.select_next_value(option);
         assert_eq!(settings.value_label(option), "English");
@@ -340,8 +360,7 @@ mod tests {
         settings.select_previous_value(option);
         assert_eq!(settings.language, Language::German);
         assert_eq!(settings.value_label(SettingOption::Fullscreen), "AUS");
-        menu.select_next();
-        assert!(menu.selected_option() == SettingOption::Fullscreen);
+        assert_eq!(option.next(), SettingOption::Music);
     }
 
     #[test]

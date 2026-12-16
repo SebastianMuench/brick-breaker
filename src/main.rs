@@ -3,6 +3,7 @@ use macroquad::prelude::*;
 use crate::{assets::GameTextures, game::Game};
 
 mod assets;
+mod audio;
 mod draw;
 mod entities;
 mod events;
