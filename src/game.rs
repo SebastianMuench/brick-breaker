@@ -60,7 +60,15 @@ impl Game {
             } else {
                 Grid::Standard
             };
+        let extra_lives = if matches!(self.state, GameState::LevelCleared)
+            && level == self.world.entities.level + 1
+        {
+            self.world.entities.extra_lives
+        } else {
+            0
+        };
         self.world = World::new(level, grid, &self.settings);
+        self.world.entities.extra_lives = extra_lives;
         self.effects.reset();
         self.ui.result = ResultAction::Play;
         self.state = GameState::Playing;
@@ -232,5 +240,6 @@ impl Game {
             &self.world.active.sauna,
             &self.world.entities.heroes,
         );
+        draw::extra_lives(self.world.entities.extra_lives);
     }
 }

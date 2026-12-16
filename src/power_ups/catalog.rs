@@ -180,6 +180,14 @@ catalog! {
         centered: true,
         weight: 1,
     },
+    EspressoMartini {
+        name: Localized("Espresso Martini", "Espresso Martini"),
+        description: Localized("Schenkt dir ein zusätzliches Leben.", "Grants you an extra life."),
+        icon: Icon::Pixel("assets/espresso-martini.png"),
+        size: (40., 48.),
+        centered: true,
+        weight: 1,
+    },
     Seppong {
         name: Localized("Seppong-Automat", "Seppong Arcade"),
         description: Localized("Spiele Seppong in Seppong! Jeder zerstörte Stein bringt einen Gratistreffer.", "Play Seppong inside Seppong! Each brick you break earns a free hit."),

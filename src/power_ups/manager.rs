@@ -96,6 +96,9 @@ impl ActiveEffects {
             }
             PowerUp::VerraeterAnBord => return Some(Minigame::pirates()),
             PowerUp::ExtraBall => entities.balls.push(Ball::new()),
+            PowerUp::EspressoMartini => {
+                entities.extra_lives = entities.extra_lives.saturating_add(1);
+            }
             PowerUp::PaddleExpand => {
                 entities.player.paddle_effects.push(PaddleEffect::Expanded {
                     expires_at: now + 30.0,
@@ -199,6 +202,16 @@ fn power_up_collides_with_paddle(power_up: &FallingPowerUp, paddle_hitbox: Entit
 mod tests {
     use super::*;
     use crate::entities::BallEffect;
+
+    #[test]
+    fn espresso_martinis_stack_extra_lives() {
+        let settings = GameSettings::default();
+        let mut entities = GameEntities::new(0, 0, &settings.enabled_items);
+        let mut effects = ActiveEffects::default();
+        effects.activate(&mut entities, &settings, 0., PowerUp::EspressoMartini);
+        effects.activate(&mut entities, &settings, 0., PowerUp::EspressoMartini);
+        assert_eq!(entities.extra_lives, 2);
+    }
 
     #[test]
     fn simultaneous_boxes_allow_other_items_to_apply_in_order() {

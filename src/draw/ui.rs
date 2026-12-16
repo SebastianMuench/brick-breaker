@@ -132,6 +132,57 @@ pub fn hud(
     label(&count, 101., y + 10., 15, WHITE);
 }
 
+// An intact heart in the same palette as the broken heart on the result screen.
+const LIFE_HEART: &[&str] = &[
+    "  ####   ####  ",
+    " #oooo# #oooo# ",
+    "#o++ooo#oooooo#",
+    "#o+ooooooooooox",
+    "#ooooooooooooox",
+    "xooooooooooooxx",
+    " xooooooooooxx ",
+    "  xooooooooxx  ",
+    "   xooooooxx   ",
+    "    xooooxx    ",
+    "     xooxx     ",
+    "      xxx      ",
+];
+
+pub fn extra_lives(count: u32) {
+    if count == 0 {
+        return;
+    }
+    set_default_camera();
+    let text = format!("{count}x");
+    let (font_size, aspect) = typography(22);
+    let text_width = measure_text(&text, None, font_size, 1.).width * aspect;
+    let x = 4.;
+    let y = screen_height() - 39.;
+    draw_rectangle(x, y, text_width + 42., 35., INK);
+    label(&text, x + 5. + text_width / 2., y + 17.5, 22, WHITE);
+    let pixel = 2.;
+    let left = x + text_width + 10.;
+    let top = y + 5.5;
+    for (row, line) in LIFE_HEART.iter().enumerate() {
+        for (col, value) in line.bytes().enumerate() {
+            let color = match value {
+                b'+' => WHITE,
+                b'#' => color_u8!(255, 161, 152, 255),
+                b'o' => CORAL,
+                b'x' => color_u8!(167, 41, 71, 255),
+                _ => continue,
+            };
+            draw_rectangle(
+                left + col as f32 * pixel,
+                top + row as f32 * pixel,
+                pixel,
+                pixel,
+                color,
+            );
+        }
+    }
+}
+
 fn panel(level: usize, title: &str, height: f32) {
     let view = viewport();
     draw_rectangle(view.x, view.y, view.w, view.h, Color { a: 0.48, ..INK });

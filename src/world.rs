@@ -25,6 +25,7 @@ pub struct GameEntities {
     pub events: Vec<GameEvent>,
     pub player: Paddle,
     pub balls: Vec<Ball>,
+    pub extra_lives: u32,
     pub blocks: Board,
     pub grid: Grid,
     pub level: usize,
@@ -48,6 +49,7 @@ impl GameEntities {
                 Paddle::new()
             },
             balls: vec![Ball::new()],
+            extra_lives: 0,
             grid,
             blocks: grid.new_board(level, drop_chance, items),
             level,
@@ -212,6 +214,10 @@ impl World {
 
     // A terminal result takes precedence over a challenge caught on the same tick.
     fn resolve_round(&mut self, session: Option<Minigame>) -> RoundOutcome {
+        if self.entities.balls.is_empty() && self.entities.extra_lives > 0 {
+            self.entities.extra_lives -= 1;
+            self.entities.balls.push(Ball::new());
+        }
         let outcome = self.entities.round_state();
         match outcome {
             RoundOutcome::Playing => session.map_or(outcome, RoundOutcome::Minigame),
@@ -343,6 +349,25 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extra_lives_are_used_only_after_the_last_ball_is_lost() {
+        let settings = GameSettings::default();
+        let mut world = World::new(0, Grid::Standard, &settings);
+        world.entities.extra_lives = 2;
+        world.entities.balls.push(Ball::new());
+        world.entities.balls.pop();
+        assert!(matches!(world.resolve_round(None), RoundOutcome::Playing));
+        assert_eq!(world.entities.extra_lives, 2);
+        world.entities.balls.clear();
+        assert!(matches!(world.resolve_round(None), RoundOutcome::Playing));
+        assert_eq!(world.entities.extra_lives, 1);
+        assert_eq!(world.entities.balls.len(), 1);
+        world.entities.balls.clear();
+        assert!(matches!(world.resolve_round(None), RoundOutcome::Playing));
+        world.entities.balls.clear();
+        assert!(matches!(world.resolve_round(None), RoundOutcome::GameOver));
+    }
 
     #[test]
     fn lost_ball_is_reported_once_across_consecutive_ticks() {

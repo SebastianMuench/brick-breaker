@@ -27,5 +27,6 @@ pub use options::{
     SettingAction, back_at, draw_item_overview, draw_settings, item_at, page_at, settings_input,
 };
 pub use ui::{
-    draw_level_cleared, draw_pause, draw_pause_button, hud, pause_at, pause_button, set_ui_camera,
+    draw_level_cleared, draw_pause, draw_pause_button, extra_lives, hud, pause_at, pause_button,
+    set_ui_camera,
 };
