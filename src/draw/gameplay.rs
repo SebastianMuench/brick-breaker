@@ -157,6 +157,15 @@ pub fn draw_game(game: &Game) {
     // Keep the cap round even when the board is wider than it is tall.
     super::sauna::drops(sauna, aspect);
     for ball in game.world.entities.balls.iter() {
+        if game.world.timers.now < game.world.active.door_boost_end_time {
+            macroquad::shapes::draw_circle_lines(
+                ball.x,
+                ball.y,
+                ball.radius + 5.,
+                3.,
+                Color::from_rgba(255, 140, 50, 220),
+            );
+        }
         if ball.slow_remaining > 0. && !ball.is_held() {
             let alpha = (ball.slow_remaining * 6.).min(1.);
             macroquad::shapes::draw_circle_lines(

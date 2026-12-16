@@ -21,6 +21,7 @@ pub enum RoundOutcome {
 #[derive(Clone)]
 pub struct GameEntities {
     pub heroes: crate::power_ups::heroes::HeroEffects,
+    pub door_boost: bool,
     pub lava_lamp: crate::power_ups::lava_lamp::LavaLamp,
     pub events: Vec<GameEvent>,
     pub player: Paddle,
@@ -41,6 +42,7 @@ impl GameEntities {
     fn for_level(level: usize, drop_chance: u32, items: &[PowerUp], grid: Grid) -> Self {
         GameEntities {
             heroes: crate::power_ups::heroes::HeroEffects::new(items),
+            door_boost: false,
             lava_lamp: Default::default(),
             events: Vec::new(),
             player: if grid.mobile() {
@@ -184,6 +186,20 @@ impl World {
                     );
                 }
             }
+            Reward::Backpack => {
+                self.active.door_boost_end_time = self.timers.now + 15.;
+                let mut targets: Vec<_> =
+                    crate::power_ups::heroes::targets(&self.entities).collect();
+                for _ in 0..targets.len().min(3) {
+                    let choice = macroquad::rand::gen_range(0, targets.len());
+                    let index = targets.swap_remove(choice);
+                    destroy_block(
+                        &mut self.entities,
+                        index / crate::BLOCKS_W,
+                        index % crate::BLOCKS_W,
+                    );
+                }
+            }
             Reward::Hero(hero) => hero.apply(&mut self.entities, self.timers.now),
             Reward::Wish(index) => self.entities.wish(index),
             Reward::Kraken { row, columns } => {
@@ -237,6 +253,7 @@ impl World {
         if fountain {
             handle_beer_fountain_collision(&mut self.entities);
         }
+        self.entities.door_boost = self.timers.now < self.active.door_boost_end_time;
         handle_block_collision(&mut self.entities, self.active.beamer_remaining > 0.);
         update_lava_lamp(&mut self.entities, effect_dt, fountain);
         self.active
@@ -711,6 +728,42 @@ mod tests {
                 ));
             }
         }
+    }
+
+    #[test]
+    fn backpack_reward_can_clear_a_round() {
+        let mut world = World::new(0, Grid::Standard, &GameSettings::default());
+        for block in world.entities.blocks.iter_mut().flatten() {
+            block.hits_left = 0;
+        }
+        world.entities.blocks[0][0].hits_left = 3;
+        world.timers.now = 4.;
+        world.apply_reward(Reward::Backpack);
+        assert_eq!(world.entities.blocks[0][0].hits_left, 0);
+        assert_eq!(world.active.door_boost_end_time, 19.);
+        let session = Minigame::Door(crate::minigames::door::Challenge::new());
+        assert!(matches!(
+            world.resolve_minigame(session, ChallengeOutcome::Won),
+            RoundOutcome::LevelCleared
+        ));
+    }
+
+    #[test]
+    fn backpack_smashes_three_bricks_and_refreshes_until_expiry() {
+        let settings = GameSettings::default();
+        let mut world = World::new(0, Grid::Standard, &settings);
+        let count = |w: &World| crate::power_ups::heroes::targets(&w.entities).count();
+        let initial = count(&world);
+        world.apply_reward(Reward::Backpack);
+        assert_eq!(count(&world), initial - 3);
+        world.timers.now = 9.;
+        world.apply_reward(Reward::Backpack);
+        world.timers.now = 23.99;
+        world.handle_collision(STEP, &settings);
+        assert!(world.entities.door_boost);
+        world.timers.now = 24.;
+        world.handle_collision(STEP, &settings);
+        assert!(!world.entities.door_boost);
     }
 
     #[test]

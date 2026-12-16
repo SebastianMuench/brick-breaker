@@ -188,6 +188,14 @@ catalog! {
         centered: true,
         weight: 1,
     },
+    Door {
+        name: Localized("Boxhandschuh", "Boxing Glove"),
+        description: Localized("Hol den Rucksack hinter der verschlossenen Tür!", "Get the backpack behind the locked door!"),
+        icon: Icon::Pixel("assets/boxing-glove.png"),
+        size: (40., 40.),
+        centered: true,
+        weight: 1,
+    },
     Seppong {
         name: Localized("Seppong-Automat", "Seppong Arcade"),
         description: Localized("Spiele Seppong in Seppong! Jeder zerstörte Stein bringt einen Gratistreffer.", "Play Seppong inside Seppong! Each brick you break earns a free hit."),

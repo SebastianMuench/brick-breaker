@@ -7,6 +7,7 @@ use macroquad::texture::{Texture2D, load_image, load_texture};
 
 #[derive(Clone)]
 pub struct GameTextures {
+    pub clubhouse: [Texture2D; 2],
     pub portraits: Texture2D,
     pub speed_icons: [Texture2D; 3],
     pub pirates: draw::pirates::Art,
@@ -57,7 +58,15 @@ impl GameTextures {
         let (pirates, box_art) = draw::pirates::Art::load().await;
         let kenner_puppet = load_texture("assets/kenner-puppet.png").await.unwrap();
         kenner_puppet.set_filter(macroquad::texture::FilterMode::Nearest);
+        let clubhouse = [
+            load_texture("assets/clubhouse.png").await.unwrap(),
+            load_texture("assets/clubhouse-open.png").await.unwrap(),
+        ];
+        for scene in &clubhouse {
+            scene.set_filter(macroquad::texture::FilterMode::Nearest);
+        }
         Self {
+            clubhouse,
             portraits,
             speed_icons: [
                 load_texture("assets/speed-slow.png").await.unwrap(),

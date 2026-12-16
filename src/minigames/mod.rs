@@ -1,3 +1,4 @@
+pub mod door;
 pub mod expedition;
 pub mod pirates;
 pub mod seppong;
@@ -18,6 +19,7 @@ pub enum Reward {
     Hero(Hero),
     Wish(usize),
     Kraken { row: usize, columns: usize },
+    Backpack,
 }
 
 #[derive(Clone, Copy)]
@@ -25,6 +27,7 @@ pub enum Minigame {
     Seppong(seppong::Challenge),
     Pirates(pirates::Challenge),
     Expedition(expedition::Challenge),
+    Door(door::Challenge),
 }
 
 impl Minigame {
@@ -34,6 +37,7 @@ impl Minigame {
 
     pub fn advance(&mut self, game: &mut Game, press: Option<Vec2>, dt: f32) -> ChallengeOutcome {
         match self {
+            Self::Door(c) => c.advance(&mut game.world, draw::door::input(press), dt),
             Self::Seppong(c) => {
                 if c.phase == seppong::Phase::Reward {
                     game.effects.advance(dt);
@@ -60,6 +64,7 @@ impl Minigame {
 
     pub fn draw(self, game: &Game) {
         match self {
+            Self::Door(c) => draw::door::draw(game, c),
             Self::Seppong(c) => draw::seppong::draw(game, c),
             Self::Expedition(c) => draw::expedition::draw(game, c),
             Self::Pirates(challenge) => draw::pirates::draw(game, challenge),

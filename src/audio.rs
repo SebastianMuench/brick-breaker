@@ -32,6 +32,7 @@ clips! {
     Pickup=>"pickup-spark", Lost=>"cap-whistle", Fountain=>"fountain-fizz",
     Bell=>"cowbell", Left=>"partybox-left", Right=>"partybox-right",
     Shot=>"web-shot", Stick=>"web-stick",
+    Punch=>"door-punch", Swish=>"glove-swish",
 }
 
 fn soundtrack(state: GameState, level: usize) -> Option<Clip> {
@@ -89,6 +90,8 @@ fn effect(event: GameEvent) -> Option<Clip> {
         ToastClink => Clip::Bell,
         WebShot => Clip::Shot,
         WebAttached => Clip::Stick,
+        DoorPunch { landed: true } => Clip::Punch,
+        DoorPunch { landed: false } => Clip::Swish,
         _ => return None,
     })
 }

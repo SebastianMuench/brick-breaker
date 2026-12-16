@@ -17,6 +17,7 @@ use super::{BallModifier, fire_ball, partybox::PartyBox, pool::Pool, toast::Toas
 #[derive(Clone, Default)]
 pub struct ActiveEffects {
     pub rainbow_mode_end_time: f64,
+    pub door_boost_end_time: f64,
     pub beer_fountain_end_time: f64,
     pub grill_end_time: f64,
     pub kenner: Option<crate::power_ups::kenner::Kenner>,
@@ -89,6 +90,7 @@ impl ActiveEffects {
         power_up: PowerUp,
     ) -> Option<Minigame> {
         match power_up {
+            PowerUp::Door => return Some(Minigame::Door(crate::minigames::door::Challenge::new())),
             PowerUp::Seppong => {
                 return Some(Minigame::Seppong(
                     crate::minigames::seppong::Challenge::new(),

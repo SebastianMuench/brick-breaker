@@ -64,10 +64,11 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
         contacts.sort_by(|a, b| a.0.time.total_cmp(&b.0.time));
         for (contact, i, j, rect) in contacts.drain(..) {
             let pierce = entities.heroes.spend_pierce() || fire;
-            hit_block(
+            hit_ball_block(
                 &mut entities.blocks[j][i],
                 rect,
                 pierce,
+                entities.door_boost,
                 &mut entities.events,
                 &mut entities.falling_power_ups,
                 &mut entities.heroes,
@@ -82,10 +83,11 @@ pub fn handle_block_collision(entities: &mut GameEntities, beamer: bool) {
     for (i, j, fire) in projected_hits {
         let block = &mut entities.blocks[j][i];
         if block.hits_left > 0 {
-            hit_block(
+            hit_ball_block(
                 block,
                 entities.grid.block_rect(i, j),
                 fire,
+                entities.door_boost,
                 &mut entities.events,
                 &mut entities.falling_power_ups,
                 &mut entities.heroes,
@@ -148,8 +150,24 @@ fn hit_block(
     drops: &mut Vec<FallingPowerUp>,
     heroes: &mut crate::power_ups::heroes::HeroEffects,
 ) {
+    hit_ball_block(block, rect, fire, false, events, drops, heroes);
+}
+
+fn hit_ball_block(
+    block: &mut Block,
+    rect: BlockCoordinates,
+    fire: bool,
+    extra_damage: bool,
+    events: &mut Vec<GameEvent>,
+    drops: &mut Vec<FallingPowerUp>,
+    heroes: &mut crate::power_ups::heroes::HeroEffects,
+) {
     let hits_before = block.hits_left;
-    block.hits_left = if fire { 0 } else { hits_before - 1 };
+    block.hits_left = if fire {
+        0
+    } else {
+        hits_before.saturating_sub(1 + u8::from(extra_damage))
+    };
     if block.hits_left == 0 {
         events.push(GameEvent::BrickDestroyed {
             rect,
@@ -507,6 +525,29 @@ mod tests {
                     ..
                 }
             ]
+        ));
+    }
+
+    #[test]
+    fn door_boost_doubles_ball_damage_without_piercing_or_duplicate_drops() {
+        let mut entities = reinforced_board();
+        entities.door_boost = true;
+        entities.balls[0] = ball_at(25., 29., 0., -1.);
+        handle_block_collision(&mut entities, false);
+        assert_eq!(entities.blocks[0][0].hits_left, 1);
+        assert_eq!(entities.balls[0].velocity_y, 1.);
+        assert_eq!(entities.falling_power_ups.len(), 0);
+        entities.balls[0] = ball_at(25., 29., 0., -1.);
+        handle_block_collision(&mut entities, false);
+        assert_eq!(entities.blocks[0][0].hits_left, 0);
+        assert_eq!(entities.falling_power_ups.len(), 1);
+        assert!(matches!(
+            entities.events.last(),
+            Some(GameEvent::BrickDestroyed {
+                hits_before: 1,
+                piercing: false,
+                ..
+            })
         ));
     }
 

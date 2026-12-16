@@ -119,6 +119,7 @@ impl Effects {
             | GameEvent::BassWave(_)
             | GameEvent::WebShot
             | GameEvent::WebAttached
+            | GameEvent::DoorPunch { .. }
             | GameEvent::BallLost
             | GameEvent::MinigameWon
             | GameEvent::MinigameLost => {}

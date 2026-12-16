@@ -20,6 +20,9 @@ pub enum GameEvent {
     BassWave(usize),
     WebShot,
     WebAttached,
+    DoorPunch {
+        landed: bool,
+    },
     WallHit(Wall),
     PaddleHit(Vec2),
     LavaSplash(Vec2),

@@ -25,7 +25,7 @@ fn regular(items: &[PowerUp]) -> Vec<PowerUp> {
         .filter(|p| {
             !matches!(
                 p,
-                PowerUp::ElDorado | PowerUp::VerraeterAnBord | PowerUp::Seppong
+                PowerUp::ElDorado | PowerUp::VerraeterAnBord | PowerUp::Seppong | PowerUp::Door
             )
         })
         .collect()
