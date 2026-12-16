@@ -25,7 +25,7 @@ references of my friend group.
 - [x] six progressively harder levels
 - [x] multi-hit bricks
 - [x] add a menu
-- [ ] create background music
+- [x] create background music
 - [ ] improve bear fountain animation
 - [ ] track overall game tries
 - [ ] highscores
@@ -60,6 +60,20 @@ with a fresh paddle and ball. Your item frequency setting carries over.
 The game starts in German. Open **Einstellungen → Sprache** and tap the row
 or press Left or Right to switch to English. The change applies immediately
 and lasts until you close or reload the game.
+
+## Audio
+
+Open **Einstellungen** or **Settings** to adjust **Musik / Music** and
+**Effekte / Effects** separately. Drag or tap either slider, or select a
+row with Up or Down and change it with Left or Right. The left edge mutes
+that channel. Volume settings last until the game closes or reloads.
+
+Browsers may require a tap, click or keypress inside the game before audio
+starts. Both web loaders use Macroquad's audio plugin and Ogg Vorbis.
+On Linux, building with audio requires the ALSA development files.
+
+The soundtrack and event mapping live in `src/audio.rs`. Put game-ready
+Ogg files in `assets/audio/`. Both the desktop and website builds use them.
 
 ## Item Overview
 

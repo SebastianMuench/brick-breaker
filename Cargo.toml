@@ -4,5 +4,12 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-macroquad = "0.4.15"
+macroquad = { version = "0.4.15", features = ["audio"] }
 image = { version = "0.24.9", default-features = false }
+
+# Keep decoding the soundtrack fast during local debug runs.
+[profile.dev.package.lewton]
+opt-level = 3
+
+[profile.dev.package.quad-snd]
+opt-level = 3
