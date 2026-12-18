@@ -1,6 +1,6 @@
 use super::{ChallengeOutcome, Reward};
 use crate::{
-    PADDLE_MOVE_DELTA, WORLD_H, WORLD_W,
+    KEYBOARD_PADDLE_STEP, WORLD_H, WORLD_W,
     entities::{Ball, BlockCoordinates},
     events::{GameEvent, Wall},
     input::PlayerInput,
@@ -129,7 +129,7 @@ impl Challenge {
         let old = self.paddle.x;
         let direction = i8::from(input.right) - i8::from(input.left);
         self.paddle.x = (input.target_x.map_or(old, |x| x - self.paddle.w / 2.)
-            + f32::from(direction) * PADDLE_MOVE_DELTA)
+            + f32::from(direction) * KEYBOARD_PADDLE_STEP)
             .clamp(EDGE, WORLD_W - EDGE - self.paddle.w);
 
         if let Some(drop) = &mut self.cabinet {

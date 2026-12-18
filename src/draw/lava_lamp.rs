@@ -18,8 +18,11 @@ pub fn draw_lamp(texture: &Texture2D, center: Vec2, height: f32, time: f32, tint
     );
 }
 
-const EDGE: Color = color_u8!(7, 67, 41, 255);
-const WAX: Color = color_u8!(145, 248, 26, 255);
+const EDGE: Color = color_u8!(84, 6, 20, 255);
+const SHADOW: Color = color_u8!(188, 12, 28, 255);
+const WAX: Color = color_u8!(255, 42, 34, 255);
+const HIGHLIGHT: Color = color_u8!(255, 185, 143, 255);
+pub(super) const SPLASH: [Color; 3] = [WAX, SHADOW, HIGHLIGHT];
 
 pub fn draw_blobs(lamp: &LavaLamp) {
     for blob in &lamp.blobs {
@@ -29,7 +32,7 @@ pub fn draw_blobs(lamp: &LavaLamp) {
         let pulse = (blob.age * 6.).sin();
         let radius = RADIUS * (0.45 + 0.55 * growth) - pulse;
         for r in [radius + 5., radius + 10., radius + 15.] {
-            draw_circle(x, y, r, Color::new(0.52, 1., 0.08, 0.08));
+            draw_circle(x, y, r, Color { a: 0.08, ..WAX });
         }
         if growth < 1. {
             let length = blob.age * SPEED;
@@ -53,7 +56,7 @@ pub fn draw_blobs(lamp: &LavaLamp) {
             } else {
                 strip(cx, top, width);
                 if (-0.75..-0.1).contains(&v) {
-                    draw_rectangle(cx - width + 3., top, 3., 2., color_u8!(244, 255, 182, 255));
+                    draw_rectangle(cx - width + 3., top, 3., 2., HIGHLIGHT);
                 }
             }
         }
@@ -63,7 +66,7 @@ pub fn draw_blobs(lamp: &LavaLamp) {
 fn strip(x: f32, y: f32, w: f32) {
     draw_rectangle(x - w, y, w * 2., 2., EDGE);
     if w > 2. {
-        draw_rectangle(x - w + 2., y, w * 2. - 4., 2., color_u8!(47, 184, 15, 255));
+        draw_rectangle(x - w + 2., y, w * 2. - 4., 2., SHADOW);
         draw_rectangle(x - w + 2., y, w * 1.5 - 3., 2., WAX);
     }
 }

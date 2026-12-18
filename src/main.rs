@@ -26,6 +26,7 @@ pub const BLOCKS_H: usize = 10;
 pub const WORLD_W: f32 = 500.0;
 pub const WORLD_H: f32 = 500.0;
 pub const PADDLE_MOVE_DELTA: f32 = WORLD_W * 0.01;
+pub const KEYBOARD_PADDLE_STEP: f32 = PADDLE_MOVE_DELTA * 1.15;
 
 const BALL_SPEED_MULTIPLIER: f32 = 1.07;
 

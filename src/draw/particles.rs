@@ -141,13 +141,7 @@ impl Effects {
         self.burst(pos, Shape::Pixel, &[WHITE, ARCADE_GOLD, WHITE], 17, 115.);
     }
     fn lava_splash(&mut self, pos: Vec2) {
-        self.burst(
-            pos,
-            Shape::Pixel,
-            &[LIME, GREEN, color_u8!(199, 255, 52, 255)],
-            12,
-            88.,
-        );
+        self.burst(pos, Shape::Pixel, &super::lava_lamp::SPLASH, 12, 88.);
     }
     fn pickup(&mut self, pos: Vec2) {
         self.emit(Shape::Ring, pos, GOLD, 42., 0.36);

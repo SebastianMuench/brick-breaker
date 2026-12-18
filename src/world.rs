@@ -1,5 +1,5 @@
 use crate::{
-    BALL_SPEED_MULTIPLIER, PADDLE_MOVE_DELTA,
+    BALL_SPEED_MULTIPLIER, KEYBOARD_PADDLE_STEP,
     entities::{Ball, BallEffect, Block, FallingPowerUp, Paddle, PowerUp},
     events::GameEvent,
     input::PlayerInput,
@@ -344,12 +344,12 @@ impl World {
                 player.x = x - player.width / 2.;
             }
             if input.left {
-                player.x -= PADDLE_MOVE_DELTA;
+                player.x -= KEYBOARD_PADDLE_STEP;
                 player.clamp_side_boundary_inside_world(beer_fountain_active);
             }
 
             if input.right {
-                player.x += PADDLE_MOVE_DELTA;
+                player.x += KEYBOARD_PADDLE_STEP;
                 player.clamp_side_boundary_inside_world(beer_fountain_active);
             }
 
@@ -523,7 +523,13 @@ mod tests {
             world.tick(right, 1., &settings),
             RoundOutcome::Playing
         ));
-        assert_eq!(world.entities.balls[0].x, x + PADDLE_MOVE_DELTA);
+        assert_eq!(world.entities.balls[0].x, x + KEYBOARD_PADDLE_STEP);
+        let left = PlayerInput {
+            left: true,
+            ..Default::default()
+        };
+        world.tick(left, 1., &settings);
+        assert_eq!(world.entities.balls[0].x, x);
         let release = PlayerInput {
             release_ball: true,
             ..Default::default()
