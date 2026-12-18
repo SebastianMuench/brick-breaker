@@ -23,6 +23,7 @@ pub struct ActiveEffects {
     pub kenner: Option<crate::power_ups::kenner::Kenner>,
     pub toast: Option<Toast>,
     pub pool: Option<Pool>,
+    pub table: Option<super::table::Table>,
     pub beamer_remaining: f32,
     pub spider_pig: Option<super::spider_pig::SpiderPig>,
     pub sauna: super::sauna::Sauna,
@@ -132,6 +133,7 @@ impl ActiveEffects {
             PowerUp::Beamer => self.beamer_remaining = 12.,
             PowerUp::PinkDonut => self.spider_pig = Some(Default::default()),
             PowerUp::Sauna => self.sauna.activate(),
+            PowerUp::Fliesentisch => self.table = super::table::Table::new(&settings.enabled_items),
             PowerUp::Pool => activate_modifier(&mut self.pool),
             PowerUp::PartyBox => activate_modifier(&mut self.partybox),
             PowerUp::Cowbell => activate_modifier(&mut self.toast),
@@ -150,6 +152,11 @@ impl ActiveEffects {
         now: f64,
         dt: f32,
     ) {
+        if let Some(table) = &mut self.table
+            && table.advance(entities, dt)
+        {
+            self.table = None;
+        }
         if let Some(pig) = &mut self.spider_pig
             && pig.advance(entities, dt)
         {

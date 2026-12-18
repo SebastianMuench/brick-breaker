@@ -20,6 +20,7 @@ pub mod result;
 mod sauna;
 pub mod seppong;
 mod spider_pig;
+mod table;
 mod toast;
 mod ui;
 

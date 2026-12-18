@@ -16,6 +16,7 @@ pub struct ItemInfo {
     pub size: (f32, f32),
     pub centered: bool,
     pub weight: u32,
+    pub table_eligible: bool,
     icon: Icon,
 }
 
@@ -34,17 +35,25 @@ impl ItemInfo {
 
 // Generate the enum and its lookup table together so their indexes always agree.
 macro_rules! catalog {
-    ($($kind:ident { $($fields:tt)* }),+ $(,)?) => {
+    (@eligible) => { false };
+    (@eligible $value:literal) => { $value };
+    ($($kind:ident { $(table_eligible: $eligible:literal,)? name: $name:expr, $($fields:tt)* }),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum PowerUp { $($kind),+ }
         pub const POWER_UP_CATALOG: &[ItemInfo] = &[
-            $(ItemInfo { power_up: PowerUp::$kind, $($fields)* }),+
+            $(ItemInfo {
+                power_up: PowerUp::$kind,
+                table_eligible: catalog!(@eligible $($eligible)?),
+                name: $name,
+                $($fields)*
+            }),+
         ];
     };
 }
 
 catalog! {
     ExtraBall {
+        table_eligible: true,
         name: Localized("HOLY Energy", "HOLY Energy"),
         description: Localized("Bringt einen weiteren Ball ins Spiel.", "Adds another ball to the board."),
         icon: Icon::Image("assets/holy-energy.png"),
@@ -53,6 +62,7 @@ catalog! {
         weight: 1,
     },
     PaddleExpand {
+        table_eligible: true,
         name: Localized("Monster Energy", "Monster Energy"),
         description: Localized("Verbreitert kurz deinen Schläger.", "Temporarily widens your paddle."),
         icon: Icon::Image("assets/monster.png"),
@@ -69,6 +79,7 @@ catalog! {
         weight: 1,
     },
     FireBall {
+        table_eligible: true,
         name: Localized("Fireball", "Fireball"),
         description: Localized("Alle Bälle brennen und durchschlagen Steine.", "Sets all balls on fire so they burn through bricks."),
         icon: Icon::Image("assets/fireball-power-up.png"),
@@ -85,6 +96,7 @@ catalog! {
         weight: 1,
     },
     StickyPaddle {
+        table_eligible: true,
         name: Localized("Camel Balls", "Camel Balls"),
         description: Localized("Bälle kleben fest. Finger heben oder Leertaste drücken.", "Balls stick to the paddle. Lift or press Space."),
         icon: Icon::Image("assets/camel-balls-power-up.png"),
@@ -109,6 +121,7 @@ catalog! {
         weight: 1,
     },
     PartyBox {
+        table_eligible: true,
         name: Localized("JBL PartyBox 300", "JBL PartyBox 300"),
         description: Localized("Acht Basswellen bremsen getroffene Bälle kurz ab.", "Eight bass waves briefly slow balls on contact."),
         icon: Icon::Image("assets/partybox-300.png"),
@@ -141,6 +154,7 @@ catalog! {
         weight: 1,
     },
     LavaLamp {
+        table_eligible: true,
         name: Localized("Lavalampe", "Lava Lamp"),
         description: Localized("Lava steigt vom Schläger auf und beschädigt Steine.", "Lava rises from your paddle and damages bricks."),
         icon: Icon::Pixel("assets/lava-lamp-power-up.png"),
@@ -173,6 +187,7 @@ catalog! {
         weight: 1,
     },
     PinkDonut {
+        table_eligible: true,
         name: Localized("Rosa Donut", "Pink Donut"),
         description: Localized("Spider-Schwein zieht 12 Sekunden lang mit seinen Netzen Steine zur Decke.", "Spider-Pig webs random bricks and pulls them to the ceiling for 12 seconds."),
         icon: Icon::Image("assets/pink-donut.png"),
@@ -181,6 +196,7 @@ catalog! {
         weight: 1,
     },
     EspressoMartini {
+        table_eligible: true,
         name: Localized("Espresso Martini", "Espresso Martini"),
         description: Localized("Schenkt dir ein zusätzliches Leben.", "Grants you an extra life."),
         icon: Icon::Pixel("assets/espresso-martini.png"),
@@ -204,6 +220,14 @@ catalog! {
         centered: true,
         weight: 1,
     },
+    Fliesentisch {
+        name: Localized("Fliesentisch", "Tiled Coffee Table"),
+        description: Localized("Jeder Treffer wirft ein Item ab. Der letzte zerschlägt den Tisch!", "Each hit drops an item. The last one smashes the table!"),
+        icon: Icon::Pixel("assets/fliesentisch.png"),
+        size: (52., 26.),
+        centered: true,
+        weight: 1,
+    },
 }
 impl PowerUp {
     pub fn info(self) -> &'static ItemInfo {
@@ -211,12 +235,18 @@ impl PowerUp {
     }
 
     pub fn choose(items: &[Self]) -> Option<Self> {
-        let total: u32 = items.iter().map(|p| p.info().weight).sum();
+        // Skip empty tables without changing the odds among the remaining items.
+        let stocked = items.iter().any(|item| item.info().table_eligible);
+        let mut choices = items
+            .iter()
+            .copied()
+            .filter(|p| stocked || *p != Self::Fliesentisch);
+        let total: u32 = choices.clone().map(|p| p.info().weight).sum();
         if total == 0 {
             return None;
         }
         let mut ticket = rand::gen_range(0, total);
-        items.iter().copied().find(|p| {
+        choices.find(|p| {
             let weight = p.info().weight;
             if ticket < weight {
                 true
